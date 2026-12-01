@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <a href="README.ru.md">Русский</a>
+  <a href="https://www.youtube.com/watch?v=SkVdB7stw6c">Watch the trailer</a> · <a href="README.ru.md">Русский</a>
 </p>
 
 <p align="center"><img src="docs/art/divider.png" width="640" alt=""></p>
