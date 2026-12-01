@@ -142,3 +142,5 @@ The main sources are written against 26.3. Each folder under `versions/` adapts 
 <p align="center"><img src="docs/art/divider.png" width="640" alt=""></p>
 
 <p align="center"><sub>Made by Exocutor.</sub></p>
+
+<p align="center"><img src="docs/art/pinch-of-ai.png" width="280" alt="Created by humans, with a pinch of AI"></p>

@@ -141,3 +141,5 @@ GAME_VERSION=26.2 ... ./build.sh
 <p align="center"><img src="docs/art/divider.png" width="640" alt=""></p>
 
 <p align="center"><sub>Сделал Exocutor.</sub></p>
+
+<p align="center"><img src="docs/art/pinch-of-ai.png" width="280" alt="Создано людьми, с щепоткой ИИ"></p>
