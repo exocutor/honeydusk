@@ -1,0 +1,544 @@
+package honeydusk.render;
+
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.blaze3d.vertex.VertexFormat;
+import honeydusk.HoneyduskOptions;
+import it.unimi.dsi.fastutil.ints.Int2ObjectAVLTreeMap;
+import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
+import it.unimi.dsi.fastutil.ints.IntArrayList;
+import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
+import java.util.ArrayList;
+import java.util.IdentityHashMap;
+import java.util.List;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.model.Model;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.SubmitNodeCollection;
+import net.minecraft.client.renderer.SubmitNodeStorage;
+import net.minecraft.client.resources.model.geometry.BakedQuad;
+import net.minecraft.client.renderer.entity.state.EntityRenderState;
+import net.minecraft.client.renderer.item.ItemStackRenderState;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.client.renderer.texture.TextureAtlasSprite;
+import com.mojang.blaze3d.vertex.QuadInstance;
+import net.minecraft.core.BlockPos;
+import net.minecraft.tags.FluidTags;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.decoration.ItemFrame;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemDisplayContext;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import org.joml.Matrix4f;
+import org.lwjgl.system.MemoryUtil;
+
+public final class EntityPace {
+    // nearer than this, in blocks, a creature is posed in every frame
+    private static final double CLOSE = 6.0;
+    // beyond this, in blocks, a creature is posed at the slower pace
+    private static final double FAR = 16.0;
+    // the longest a pose is kept, in nanoseconds: within the far distance, and beyond it
+    private static final long NEAR_KEEP = 1_000_000_000L / 60L;
+    private static final long FAR_KEEP = 1_000_000_000L / 30L;
+    // frames a creature may stay out of the frame before it is forgotten
+    private static final int FORGET = 120;
+    private static final double STRAY = 1.0;
+    private static final int BYTES = CubeVertices.VERTEX_BYTES;
+
+    private static final class Pool {
+        final RenderType type;
+        // the vertices as they go to the game's buffer, and how many there is room for
+        long memory;
+        int room;
+        // where the vertices in use end
+        int end;
+        // stretches let go, by the room they have
+        final Int2ObjectOpenHashMap<IntArrayList> spare = new Int2ObjectOpenHashMap<>();
+        // the last frame the pool went to the screen
+        int drawn = -1;
+
+        Pool(RenderType type) { this.type = type; }
+
+        int take(int vertices) {
+            IntArrayList fitting = spare.get(vertices);
+            if (fitting != null && !fitting.isEmpty()) return fitting.removeInt(fitting.size() - 1);
+            int first = end;
+            end += vertices;
+            if (end > room) {
+                int wider = Math.max(end, Math.max(4096, room + room / 2));
+                memory = MemoryUtil.nmemRealloc(memory, (long) wider * BYTES);
+                MemoryUtil.memSet(memory + (long) room * BYTES, 0, (long) (wider - room) * BYTES);
+                room = wider;
+            }
+            return first;
+        }
+
+        void close() {
+            if (memory != 0L) MemoryUtil.nmemFree(memory);
+            memory = 0L;
+        }
+    }
+
+    private static final class Slot {
+        Pool pool;
+        int first = -1, room, used;
+
+        Slot(Pool pool) { this.pool = pool; }
+
+        void release() {
+            if (first < 0) return;
+            MemoryUtil.memSet(pool.memory + (long) first * BYTES, 0, (long) used * BYTES);
+            pool.spare.computeIfAbsent(room, size -> new IntArrayList()).add(first);
+            first = -1;
+            used = 0;
+        }
+    }
+
+    // a model or an item held back from the game while its thing is being taken down
+    private static final class Part {
+        SubmitNodeCollection home;
+        PoseStack.Pose pose;
+        Model<Object> model;
+        Object state;
+        RenderType type;
+        TextureAtlasSprite sprite;
+        ItemDisplayContext context;
+        int[] tints;
+        List<BakedQuad> quads;
+        int light, overlay, color;
+    }
+
+    private static final class Kept {
+        // its shadows, handed to the frame again while the pose is kept
+        final IntArrayList orders = new IntArrayList();
+        final ArrayList<Matrix4f> shadows = new ArrayList<>();
+        final ArrayList<Float> radii = new ArrayList<>();
+        final ArrayList<List<EntityRenderState.ShadowPiece>> pieces = new ArrayList<>();
+        // the models and items of the pose being taken down
+        final ArrayList<Part> parts = new ArrayList<>();
+        // the stretches the pose is written into, and how many of them the pose has filled
+        final ArrayList<Slot> slots = new ArrayList<>();
+        int filled;
+        long posedAt;
+        // the camera's place the shadows are laid out from
+        double camX, camY, camZ;
+        // the last frame the thing went into, and the last it was asked to keep its pose in
+        int frame = -1, asked = -1;
+        // whether the thing is all solid models, items and shadows, so that it can be kept
+        boolean fit;
+
+        void release() {
+            for (Slot slot : slots) slot.release();
+            slots.clear();
+            filled = 0;
+            orders.clear();
+            shadows.clear();
+            radii.clear();
+            pieces.clear();
+        }
+    }
+
+    private static final Int2ObjectOpenHashMap<Kept> CREATURES = new Int2ObjectOpenHashMap<>();
+    private static final Long2ObjectOpenHashMap<Kept> BLOCKS = new Long2ObjectOpenHashMap<>();
+    // the thing each state of this frame was worked out from
+    private static final IdentityHashMap<Object, Kept> POSED = new IdentityHashMap<>();
+    // the things that keep their poses in this frame
+    private static final ArrayList<Kept> AGAIN = new ArrayList<>();
+    // the pools, by the order their materials are drawn in
+    private static final Int2ObjectAVLTreeMap<IdentityHashMap<RenderType, Pool>> POOLS = new Int2ObjectAVLTreeMap<>();
+    private static final IdentityHashMap<SubmitNodeCollection, Integer> ORDERS = new IdentityHashMap<>();
+    private static final PoseSink SINK = new PoseSink();
+    private static final QuadInstance QUAD = new QuadInstance();
+    private static final PoseStack STACK = new PoseStack();
+    private static SubmitNodeStorage storage;
+    private static boolean drawable, thick, stale, passing;
+    private static Kept taking;
+    private static Object world;
+    private static int frame, made;
+    private static long now = System.nanoTime(), steadyNanos = 16_000_000L;
+    private static double camX, camY, camZ, baseX, baseY, baseZ;
+
+    private EntityPace() {}
+
+    public static boolean keeps(Entity entity, double eyeX, double eyeY, double eyeZ) {
+        if (!HoneyduskOptions.creaturePace() || thick || storage == null || !paced(entity)) return false;
+        double dx = entity.getX() - eyeX, dy = entity.getY() - eyeY, dz = entity.getZ() - eyeZ;
+        return keeps(CREATURES.get(entity.getId()), dx * dx + dy * dy + dz * dz, entity.getId());
+    }
+
+    public static boolean keeps(BlockEntity block, Object breaking) {
+        if (!HoneyduskOptions.creaturePace() || thick || storage == null || breaking != null) return false;
+        BlockPos at = block.getBlockPos();
+        double dx = at.getX() + 0.5 - camX, dy = at.getY() + 0.5 - camY, dz = at.getZ() + 0.5 - camZ;
+        return keeps(BLOCKS.get(at.asLong()), dx * dx + dy * dy + dz * dz, at.hashCode());
+    }
+
+    private static boolean keeps(Kept kept, double apart, int turn) {
+        if (kept == null || !kept.fit || kept.frame != frame || apart < CLOSE * CLOSE) return false;
+        long keep = apart < FAR * FAR ? NEAR_KEEP : FAR_KEEP;
+        int turns = (int) Math.min(64L, keep / Math.max(1L, steadyNanos));
+        if (turns < 2 || Math.floorMod(frame + turn, turns) == 0 || now - kept.posedAt > keep * 2L) return false;
+        if (kept.asked != frame) {
+            kept.asked = frame;
+            AGAIN.add(kept);
+        }
+        return true;
+    }
+
+    private static boolean paced(Entity entity) {
+        if (entity instanceof LivingEntity living) {
+            if (entity instanceof Player || living.hurtTime > 0 || living.deathTime > 0) return false;
+        } else if (!(entity instanceof ItemEntity) && !(entity instanceof ItemFrame)) {
+            return false;
+        }
+        return !entity.isCurrentlyGlowing() && entity != Minecraft.getInstance().getCameraEntity();
+    }
+
+    public static void posed(Entity entity, Object state) {
+        if (!HoneyduskOptions.creaturePace() || thick || !paced(entity)) return;
+        Kept kept = CREATURES.get(entity.getId());
+        if (kept == null) CREATURES.put(entity.getId(), kept = new Kept());
+        POSED.put(state, kept);
+    }
+
+    public static void posed(BlockEntity block, Object state, Object breaking) {
+        if (!HoneyduskOptions.creaturePace() || thick || breaking != null || state == null) return;
+        long at = block.getBlockPos().asLong();
+        Kept kept = BLOCKS.get(at);
+        if (kept == null) BLOCKS.put(at, kept = new Kept());
+        POSED.put(state, kept);
+    }
+
+    public static void letGo() { stale = true; }
+
+    public static void begin(Object nodes, double x, double y, double z) {
+        if (!HoneyduskOptions.creaturePace()) {
+            if (!CREATURES.isEmpty() || !BLOCKS.isEmpty() || !POOLS.isEmpty()) clear();
+            storage = null;
+            return;
+        }
+        Object level = Minecraft.getInstance().level;
+        if (level != world || nodes != storage || stale) {
+            stale = false;
+            world = level;
+            storage = nodes instanceof SubmitNodeStorage store ? store : null;
+            clear();
+        }
+        camX = x;
+        camY = y;
+        camZ = z;
+        made = 0;
+        thick = Minecraft.getInstance().getCameraEntity() instanceof LivingEntity viewer && (viewer.isEyeInFluid(FluidTags.WATER) || viewer.isEyeInFluid(FluidTags.LAVA)
+                || viewer.isInPowderSnow || viewer.hasEffect(MobEffects.BLINDNESS) || viewer.hasEffect(MobEffects.DARKNESS));
+        if (Math.abs(x - baseX) > STRAY || Math.abs(y - baseY) > STRAY || Math.abs(z - baseZ) > STRAY) rebase(Math.floor(x), Math.floor(y), Math.floor(z));
+    }
+
+    private static void rebase(double x, double y, double z) {
+        float dx = (float) (baseX - x), dy = (float) (baseY - y), dz = (float) (baseZ - z);
+        for (var pools : POOLS.values()) {
+            for (Pool pool : pools.values()) {
+                for (long at = pool.memory, end = at + (long) pool.end * BYTES; at < end; at += BYTES) {
+                    MemoryUtil.memPutFloat(at, MemoryUtil.memGetFloat(at) + dx);
+                    MemoryUtil.memPutFloat(at + 4L, MemoryUtil.memGetFloat(at + 4L) + dy);
+                    MemoryUtil.memPutFloat(at + 8L, MemoryUtil.memGetFloat(at + 8L) + dz);
+                }
+            }
+        }
+        baseX = x;
+        baseY = y;
+        baseZ = z;
+    }
+
+    public static void take(Object state) {
+        if (storage == null) return;
+        Kept kept = POSED.get(state);
+        if (kept == null) return;
+        kept.orders.clear();
+        kept.shadows.clear();
+        kept.radii.clear();
+        kept.pieces.clear();
+        kept.parts.clear();
+        kept.filled = 0;
+        kept.posedAt = now;
+        kept.camX = camX;
+        kept.camY = camY;
+        kept.camZ = camZ;
+        kept.frame = frame + 1;
+        kept.fit = true;
+        taking = kept;
+    }
+
+    public static void taken() {
+        Kept kept = taking;
+        if (kept == null) return;
+        taking = null;
+        if (kept.parts.isEmpty()) kept.fit = false;
+        if (kept.fit) {
+            made++;
+            for (Part part : kept.parts) write(kept, part);
+            // a thing posed with fewer parts than before gives the stretches it no longer fills back
+            while (kept.slots.size() > kept.filled) kept.slots.remove(kept.slots.size() - 1).release();
+        } else {
+            // the game draws the thing itself
+            passing = true;
+            try {
+                for (Part part : kept.parts) {
+                    STACK.pushPose();
+                    STACK.last().set(part.pose);
+                    if (part.model != null) part.home.submitModel(part.model, part.state, STACK, part.type, part.light, part.overlay, part.color, part.sprite, 0, null);
+                    else part.home.submitItem(STACK, part.context, part.light, part.overlay, 0, part.tints, part.quads, ItemStackRenderState.FoilType.NONE);
+                    STACK.popPose();
+                }
+            } finally {
+                passing = false;
+            }
+            kept.release();
+        }
+        kept.parts.clear();
+    }
+
+    private static boolean pooled(RenderType type) {
+        return !type.hasBlending() && type.format().getVertexSize() == BYTES && type.mode() == VertexFormat.Mode.QUADS;
+    }
+
+    // true when the model was taken, so that the game leaves it out of the frame
+    @SuppressWarnings("unchecked")
+    public static boolean model(SubmitNodeCollection home, Model<?> model, Object state, PoseStack stack, RenderType type, int light, int overlay, int color,
+                                TextureAtlasSprite sprite, int outline, Object breaking) {
+        Kept kept = taking;
+        if (kept == null || passing || !kept.fit) return false;
+        if (outline != 0 || breaking != null || !pooled(type)) {
+            kept.fit = false;
+            return false;
+        }
+        Part part = new Part();
+        part.home = home;
+        part.pose = stack.last().copy();
+        part.model = (Model<Object>) model;
+        part.state = state;
+        part.type = type;
+        part.sprite = sprite;
+        part.light = light;
+        part.overlay = overlay;
+        part.color = color;
+        kept.parts.add(part);
+        return true;
+    }
+
+    public static boolean item(SubmitNodeCollection home, PoseStack stack, ItemDisplayContext context, int light, int overlay, int outline, int[] tints,
+                               List<BakedQuad> quads, ItemStackRenderState.FoilType foil) {
+        Kept kept = taking;
+        if (kept == null || passing || !kept.fit) return false;
+        boolean plain = outline == 0 && foil == ItemStackRenderState.FoilType.NONE;
+        if (plain) for (BakedQuad quad : quads) if (!pooled(quad.materialInfo().itemRenderType())) plain = false;
+        if (!plain) {
+            kept.fit = false;
+            return false;
+        }
+        Part part = new Part();
+        part.home = home;
+        part.pose = stack.last().copy();
+        part.context = context;
+        part.tints = tints;
+        part.quads = quads;
+        part.light = light;
+        part.overlay = overlay;
+        kept.parts.add(part);
+        return true;
+    }
+
+    public static void shadow(SubmitNodeCollection home, PoseStack stack, float radius, List<EntityRenderState.ShadowPiece> pieces) {
+        Kept kept = taking;
+        if (kept == null || passing || !kept.fit) return;
+        kept.orders.add(order(home));
+        kept.shadows.add(new Matrix4f(stack.last().pose()));
+        kept.radii.add(radius);
+        kept.pieces.add(pieces);
+    }
+
+    // anything else a thing hands to the frame is beyond keeping
+    public static void other() {
+        Kept kept = taking;
+        if (kept != null && !passing) kept.fit = false;
+    }
+
+    private static int order(SubmitNodeCollection home) {
+        Integer order = ORDERS.get(home);
+        if (order == null) {
+            ORDERS.clear();
+            for (var entry : storage.getSubmitsPerOrder().int2ObjectEntrySet()) ORDERS.put(entry.getValue(), entry.getIntKey());
+            order = ORDERS.get(home);
+        }
+        return order == null ? 0 : order;
+    }
+
+    private static void write(Kept kept, Part part) {
+        int order = order(part.home);
+        if (part.model != null) {
+            SINK.clear();
+            STACK.pushPose();
+            STACK.last().set(part.pose);
+            part.model.setupAnim(part.state);
+            part.model.renderToBuffer(STACK, part.sprite == null ? SINK : part.sprite.wrap(SINK), part.light, part.overlay, part.color);
+            STACK.popPose();
+            put(kept, order, part.type, SINK);
+            return;
+        }
+        QUAD.setLightCoords(part.light);
+        QUAD.setOverlayCoords(part.overlay);
+        RenderType run = null;
+        SINK.clear();
+        for (BakedQuad quad : part.quads) {
+            var material = quad.materialInfo();
+            RenderType type = material.itemRenderType();
+            if (type != run) {
+                if (run != null) put(kept, order, run, SINK);
+                SINK.clear();
+                run = type;
+            }
+            int tint = material.tintIndex();
+            QUAD.setColor(material.isTinted() && tint >= 0 && tint < part.tints.length ? part.tints[tint] : -1);
+            SINK.putBakedQuad(part.pose, quad, QUAD);
+        }
+        if (run != null) put(kept, order, run, SINK);
+    }
+
+    private static void put(Kept kept, int order, RenderType type, PoseSink sink) {
+        Pool pool = POOLS.computeIfAbsent(order, key -> new IdentityHashMap<>()).computeIfAbsent(type, Pool::new);
+        Slot slot;
+        if (kept.filled < kept.slots.size()) {
+            slot = kept.slots.get(kept.filled);
+            if (slot.pool != pool) {
+                slot.release();
+                slot = new Slot(pool);
+                kept.slots.set(kept.filled, slot);
+            }
+        } else {
+            slot = new Slot(pool);
+            kept.slots.add(slot);
+        }
+        kept.filled++;
+        int vertices = sink.vertices();
+        if (slot.first < 0 || vertices > slot.room) {
+            slot.release();
+            if (vertices == 0) return;
+            slot.first = pool.take(vertices);
+            slot.room = vertices;
+        }
+        long to = pool.memory + (long) slot.first * BYTES;
+        float dx = (float) (camX - baseX), dy = (float) (camY - baseY), dz = (float) (camZ - baseZ);
+        for (long from = sink.address(), at = to, end = to + (long) vertices * BYTES; at < end; at += BYTES, from += BYTES) {
+            MemoryUtil.memPutFloat(at, MemoryUtil.memGetFloat(from) + dx);
+            MemoryUtil.memPutFloat(at + 4L, MemoryUtil.memGetFloat(from + 4L) + dy);
+            MemoryUtil.memPutFloat(at + 8L, MemoryUtil.memGetFloat(from + 8L) + dz);
+            MemoryUtil.memPutLong(at + 12L, MemoryUtil.memGetLong(from + 12L));
+            MemoryUtil.memPutLong(at + 20L, MemoryUtil.memGetLong(from + 20L));
+            MemoryUtil.memPutLong(at + 28L, MemoryUtil.memGetLong(from + 28L));
+        }
+        if (vertices < slot.used) MemoryUtil.memSet(to + (long) vertices * BYTES, 0, (long) (slot.used - vertices) * BYTES);
+        slot.used = vertices;
+    }
+
+    public static void again() {
+        if (storage == null) return;
+        passing = true;
+        try {
+            for (int at = 0, count = AGAIN.size(); at < count; at++) {
+                Kept kept = AGAIN.get(at);
+                float dx = (float) (kept.camX - camX), dy = (float) (kept.camY - camY), dz = (float) (kept.camZ - camZ);
+                kept.camX = camX;
+                kept.camY = camY;
+                kept.camZ = camZ;
+                kept.frame = frame + 1;
+                for (int n = 0, shadows = kept.shadows.size(); n < shadows; n++) {
+                    Matrix4f pose = kept.shadows.get(n);
+                    if (dx != 0.0f || dy != 0.0f || dz != 0.0f) pose.translateLocal(dx, dy, dz);
+                    STACK.pushPose();
+                    STACK.last().pose().set(pose);
+                    storage.order(kept.orders.getInt(n)).submitShadow(STACK, kept.radii.get(n), kept.pieces.get(n));
+                    STACK.popPose();
+                }
+            }
+        } finally {
+            passing = false;
+        }
+        FrameStats.posesMade = made;
+        FrameStats.posesKept = AGAIN.size();
+        AGAIN.clear();
+        POSED.clear();
+        ORDERS.clear();
+        frame++;
+        // a thing that did not go into this frame leaves the pools
+        sweep(CREATURES.values().iterator());
+        sweep(BLOCKS.values().iterator());
+        long time = System.nanoTime();
+        long frameNanos = Math.max(100_000L, Math.min(100_000_000L, time - now));
+        steadyNanos += (frameNanos - steadyNanos) / 16L;
+        now = time;
+        drawable = true;
+    }
+
+    private static void sweep(java.util.Iterator<Kept> each) {
+        while (each.hasNext()) {
+            Kept kept = each.next();
+            if (kept.frame == frame) continue;
+            if (!kept.slots.isEmpty()) kept.release();
+            if (frame - kept.frame > FORGET) each.remove();
+        }
+    }
+
+    // the kept poses of one order, right after the game's own solid models of that order
+    public static void draw(SubmitNodeCollection home, MultiBufferSource buffers) {
+        if (!drawable || storage == null) return;
+        var pools = POOLS.get(order(home));
+        if (pools != null) for (Pool pool : pools.values()) draw(pool, buffers);
+    }
+
+    // the poses whose order the game had nothing of its own for
+    public static void drawRest(MultiBufferSource buffers) {
+        if (!drawable) return;
+        drawable = false;
+        if (storage == null) return;
+        for (var pools : POOLS.values()) for (Pool pool : pools.values()) draw(pool, buffers);
+        ORDERS.clear();
+    }
+
+    private static void draw(Pool pool, MultiBufferSource buffers) {
+        if (pool.drawn == frame || pool.end == 0) return;
+        pool.drawn = frame;
+        VertexConsumer buffer = buffers.getBuffer(pool.type);
+        float dx = (float) (baseX - camX), dy = (float) (baseY - camY), dz = (float) (baseZ - camZ);
+        long to = buffer instanceof CubeVertices direct ? direct.honeydusk$reserve(pool.end) : 0L;
+        if (to != 0L) {
+            MemoryUtil.memCopy(pool.memory, to, (long) pool.end * BYTES);
+            for (long at = to, end = to + (long) pool.end * BYTES; at < end; at += BYTES) {
+                MemoryUtil.memPutFloat(at, MemoryUtil.memGetFloat(at) + dx);
+                MemoryUtil.memPutFloat(at + 4L, MemoryUtil.memGetFloat(at + 4L) + dy);
+                MemoryUtil.memPutFloat(at + 8L, MemoryUtil.memGetFloat(at + 8L) + dz);
+            }
+            return;
+        }
+        for (long at = pool.memory, end = at + (long) pool.end * BYTES; at < end; at += BYTES) {
+            int color = MemoryUtil.memGetInt(at + 12L);
+            int argb = color & 0xFF00FF00 | (color & 0xFF) << 16 | color >>> 16 & 0xFF;
+            buffer.addVertex(MemoryUtil.memGetFloat(at) + dx, MemoryUtil.memGetFloat(at + 4L) + dy, MemoryUtil.memGetFloat(at + 8L) + dz, argb,
+                    MemoryUtil.memGetFloat(at + 16L), MemoryUtil.memGetFloat(at + 20L), MemoryUtil.memGetInt(at + 24L), MemoryUtil.memGetInt(at + 28L),
+                    MemoryUtil.memGetByte(at + 32L) / 127.0f, MemoryUtil.memGetByte(at + 33L) / 127.0f, MemoryUtil.memGetByte(at + 34L) / 127.0f);
+        }
+    }
+
+    private static void clear() {
+        for (var byType : POOLS.values()) for (Pool pool : byType.values()) pool.close();
+        POOLS.clear();
+        CREATURES.clear();
+        BLOCKS.clear();
+        AGAIN.clear();
+        POSED.clear();
+        ORDERS.clear();
+        taking = null;
+        drawable = false;
+    }
+}

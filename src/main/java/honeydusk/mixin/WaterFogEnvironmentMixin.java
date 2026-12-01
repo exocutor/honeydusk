@@ -1,0 +1,33 @@
+package honeydusk.mixin;
+
+import honeydusk.visuals.WaterAir;
+import net.minecraft.client.Camera;
+import net.minecraft.client.DeltaTracker;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.renderer.fog.FogData;
+import net.minecraft.client.renderer.fog.environment.WaterFogEnvironment;
+import org.joml.Vector3fc;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+
+@Mixin(WaterFogEnvironment.class)
+abstract class WaterFogEnvironmentMixin {
+    @Inject(method = "getBaseColor", at = @At("RETURN"), cancellable = true)
+    private void honeydusk$color(ClientLevel level, Camera camera, int renderDistance, float partialTick,
+                               CallbackInfoReturnable<Vector3fc> color) {
+        var plain = color.getReturnValue();
+        var mixed = WaterAir.color(plain);
+        if (mixed != plain) color.setReturnValue(mixed);
+    }
+
+    @Inject(method = "setupFog", at = @At("RETURN"))
+    private void honeydusk$murk(FogData fog, Camera camera, ClientLevel level, float renderDistance, DeltaTracker delta, CallbackInfo info) {
+        float start = WaterAir.start();
+        if (start < 0.0f) return;
+        fog.environmentalEnd *= WaterAir.reach();
+        fog.environmentalStart = fog.environmentalEnd * start;
+    }
+}

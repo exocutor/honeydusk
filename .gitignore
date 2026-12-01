@@ -1,0 +1,10 @@
+# build output
+build/
+buildshots/
+
+# local tooling: asset generators and test scripts
+tools/
+
+# editor files
+*.iml
+.idea/

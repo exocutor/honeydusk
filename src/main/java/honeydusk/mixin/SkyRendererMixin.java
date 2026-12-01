@@ -1,0 +1,61 @@
+package honeydusk.mixin;
+
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
+import com.mojang.renderpearl.api.commands.RenderPass;
+import net.minecraft.client.Camera;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.renderer.SkyRenderer;
+import net.minecraft.client.renderer.state.level.SkyRenderState;
+import net.minecraft.world.level.MoonPhase;
+import org.spongepowered.asm.mixin.Final;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import honeydusk.HoneyduskOptions;
+import honeydusk.visuals.Atmosphere;
+import honeydusk.visuals.NightLights;
+import honeydusk.visuals.NightSky;
+
+@Mixin(SkyRenderer.class)
+abstract class SkyRendererMixin {
+
+    @Inject(method = "extractRenderState", at = @At("RETURN"))
+    private void honeydusk$air(ClientLevel level, float partialTick, Camera camera, SkyRenderState state, CallbackInfo info) {
+        Atmosphere.sun(state.sunriseAndSunsetColor == null ? 0.0f : state.sunriseAndSunsetColor.w(), state.sunAngle);
+        var glow = state.sunriseAndSunsetColor;
+        if (glow != null) Atmosphere.sunrise(glow.x(), glow.y(), glow.z());
+        if (state.skyColor != null) {
+            state.skyColor = Atmosphere.sky(state.skyColor);
+        }
+    }
+
+    @Inject(method = "render", at = @At("HEAD"))
+    private void honeydusk$prepare(GpuBufferSlice fog, SkyRenderState state, CallbackInfo info) {
+        NightLights.prepare(state);
+    }
+
+    @Inject(method = "renderStars", at = @At("HEAD"), cancellable = true)
+    private void honeydusk$stars(RenderPass pass, float brightness, PoseStack pose, CallbackInfo info) {
+        if (!HoneyduskOptions.starrySky()) return;
+        NightSky.place(brightness, pose);
+        NightSky.renderStars(pass);
+        info.cancel();
+    }
+
+    @Inject(method = "renderSunMoonAndStars", at = @At("HEAD"))
+    private void honeydusk$skyAir(RenderPass pass, PoseStack pose, float sunAngle, float moonAngle, float starAngle,
+                             MoonPhase moonPhase, float rainBrightness, float starBrightness, CallbackInfo info) {
+        NightLights.place();
+        NightLights.renderAir(pass);
+    }
+
+    @Inject(method = "renderSunMoonAndStars", at = @At("TAIL"))
+    private void honeydusk$lights(RenderPass pass, PoseStack pose, float sunAngle, float moonAngle, float starAngle,
+                                MoonPhase moonPhase, float rainBrightness, float starBrightness, CallbackInfo info) {
+        NightLights.render(pass);
+    }
+}

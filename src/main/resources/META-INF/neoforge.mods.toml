@@ -1,0 +1,28 @@
+modLoader = "javafml"
+loaderVersion = "[1,)"
+license = "LGPL-3.0-only"
+
+[[mods]]
+modId = "honeydusk"
+version = "1.0.0"
+displayName = "Honeydusk"
+logoFile = "honeydusk.png"
+description = "A faster terrain renderer and Sweet Visuals for Minecraft: biome atmosphere, layered clouds, a rich night sky, lively water, coloured light and shaders, each with its own switch."
+
+[[mixins]]
+config = "honeydusk.mixins.json"
+
+[[dependencies.honeydusk]]
+modId = "minecraft"
+type = "required"
+versionRange = "[26.3,26.4)"
+ordering = "NONE"
+side = "CLIENT"
+
+[[dependencies.honeydusk]]
+modId = "sodium"
+type = "incompatible"
+reason = "Honeydusk draws the terrain and the creatures itself, and two renderers cannot share them."
+versionRange="[0,)"
+ordering = "NONE"
+side = "CLIENT"
