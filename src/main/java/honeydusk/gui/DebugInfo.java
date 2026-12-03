@@ -24,7 +24,7 @@ public final class DebugInfo {
         if (last != 0L && now - last < 1_000_000_000L) FRAMES[frame++ % FRAMES.length] = now - last;
         last = now;
         var lines = new ArrayList<String>();
-        lines.add(SHIMMER + "Honeydusk 1.0.0 on " + RenderSystem.getDevice().getDeviceInfo().backendName());
+        lines.add(SHIMMER + "Honeydusk 1.1.0 on " + RenderSystem.getDevice().getDeviceInfo().backendName());
         // the frames of about the last second: the usual one, and the slowest
         long sum = 0L, slowest = 0L, spent = 0L;
         int counted = 0;

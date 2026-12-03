@@ -20,7 +20,9 @@ public final class HoneyduskOptions {
     private static boolean GROUND_OCCLUSION = flag("ground-occlusion");
     private static boolean CREATURE_PACE = flag("creature-pace");
     private static boolean SKIN_LAYERS = flag("skin-layers");
+    private static boolean FLOWING_CAPE = flag("flowing-cape");
     private static boolean LID_SWING = flag("lid-swing");
+    private static boolean RESTING_ITEMS = flag("resting-items");
     private static boolean CHAT_ARRIVAL = optional("chat-arrival");
     private static boolean ITEM_PLAY = flag("item-play");
     private static boolean POINTER_THEME = optional("pointer-theme");
@@ -100,6 +102,7 @@ public final class HoneyduskOptions {
     private static int STAR_BRIGHTNESS = read("star-brightness", 100);
     private static int FOCUS_STRENGTH = read("focus-strength", 100);
     private static int LAMP_STRENGTH = read("lamp-strength", 100);
+    private static int WIND_STRENGTH = read("wind-strength", 100);
     private static int AMBIENCE_AMOUNT = read("ambience-amount", 100);
 
     private HoneyduskOptions() {}
@@ -121,6 +124,10 @@ public final class HoneyduskOptions {
     public static boolean creaturePace() { return CREATURE_PACE; }
 
     public static boolean skinLayers() { return VISUALS && SKIN_LAYERS; }
+
+    public static boolean flowingCape() { return VISUALS && FLOWING_CAPE; }
+
+    public static boolean restingItems() { return VISUALS && RESTING_ITEMS; }
 
     public static boolean catEyes() { return VISUALS && CAT_EYES; }
 
@@ -290,6 +297,8 @@ public final class HoneyduskOptions {
     public static float focusStrength() { return share(FOCUS_STRENGTH); }
 
     public static float lampStrength() { return share(LAMP_STRENGTH); }
+
+    public static float windStrength() { return share(WIND_STRENGTH); }
 
     public static float ambienceAmount() { return share(AMBIENCE_AMOUNT); }
 

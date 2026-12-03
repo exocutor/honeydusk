@@ -20,11 +20,12 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.util.Util;
 
 public final class SettingsScreen extends Screen {
-    private static final int GROUND = 0xFF161616, WINDOW = 0xFF1F1F1F, ITEM = 0xFF242424, HOVER = 0xFF2D2D2D, EDGE = 0xFF313131,
-            TEXT = 0xFFF2F2F2, BODY = 0xFFC9C9C9, MUTED = 0xFFA3A3A3, FAINT = 0xFF747474, ACCENT = 0xFFFFB13B, WARM = 0xFFFFD08A,
-            KNOB = 0xFFFFFFFF, GOOD = 0xFF7BD88F, WARN = 0xFFF0C050, BAD = 0xFFF07060;
-    // the colour of each page's drawing and of what is chosen on it
-    private static final int[] PAGE_TINTS = {0xFFE6E6E6, 0xFFFFCF70, 0xFF6DB3FF, 0xFF8FA4FF, 0xFFC08BFF, 0xFFFFB85C, 0xFF79DB86, 0xFFFFA07A, 0xFFFF8FB8, 0xFF74DDD0};
+    // one dark ground under everything, and the colours the plates are made in
+    private static final int GROUND = 0xFF151B2B, CHECK = 0xFF182033, BLUE = 0xFF7CA8E6, HONEY = 0xFFFFC55C, HONEY_LIP = 0xFF96601E, ROSE = 0xFFEE9CA0, CREAM = 0xFFFFF3DA,
+            INK = 0xFF2C1E3A, PALE = 0xFFE8F0FF, GROOVE = 0xFF5A4A70, ACCENT = 0xFFFFB84D, WARM = 0xFFD9892A,
+            KNOB = 0xFFFFFFFF, GOOD = 0xFF4FB866, WARN = 0xFFE0A030, BAD = 0xFFE0605A;
+    // each page's pastel, in the order the pages stand
+    private static final int[] PAGE_TINTS = {0xFFF0D480, 0xFFF6B68C, 0xFF88BAEE, 0xFFB69EEA, 0xFFEE9CC4, 0xFFF0D480, 0xFF96D6AC, 0xFFF6B68C, 0xFFEE9CC4, 0xFF7ECCC8};
     private static final int MARK = 7, CROSS = 8, SCREEN = 9, EXTRAS = 10, TUNING = 11, INTERFACE = 12;
     // the numbers the game gives the two mouse buttons
     private static final int LEFT = com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT, RIGHT = com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_RIGHT;
@@ -94,10 +95,6 @@ public final class SettingsScreen extends Screen {
         }
         // whether the row's switch has just been set on, and owes the screen a burst of sparks
         boolean burst;
-        // the name of the group the row opens, written above it, null on every other row
-        String group;
-        // on the row that opens a group: how many of the group's switches are on, and how many it has
-        int groupOn, groupAll;
 
         abstract String name();
 
@@ -143,7 +140,7 @@ public final class SettingsScreen extends Screen {
             {"nature", "biome-atmosphere", "biome-tints", "waving-plants", "waving-leaves", "waving-water", "falling-leaves", "floating-petals", "leaf-litter",
                     "shore-lines", "water-murk", "marsh-life", "water-ripples", "splashes", "boat-wake", "waterfall-foam", "cave-dust", "nether-mist"},
             {"interface", "item-play", "shulker-peek", "chat-arrival", "chat-style", "chat-sound", "pointer-theme", "pointer-style", "pointer-trail", "pointer-sound"},
-            {"extras", "skin-layers", "lid-swing", "cat-eyes", "zoom-level", "zoom-scroll", "zoom-smooth", "camera-motion", "model-gap-fix"}};
+            {"extras", "skin-layers", "flowing-cape", "lid-swing", "resting-items", "cat-eyes", "zoom-level", "zoom-scroll", "zoom-smooth", "camera-motion", "model-gap-fix"}};
 
     private static final java.util.Map<String, int[]> CHOICES = java.util.Map.of("zoom-level", new int[] {2, 3, 4, 6, 8, 10}, "chat-style", new int[] {1, 2, 3, 4, 5}, "pointer-style", new int[] {1, 2});
 
@@ -152,8 +149,9 @@ public final class SettingsScreen extends Screen {
             new Group("base", List.of("terrain-batching")),
             new Group("culling", List.of("face-culling", "leaf-culling", "far-leaf-culling", "detail-culling", "ground-occlusion", "translucent-face-culling")),
             new Group("creatures_and_chests", List.of("creature-pace")),
-            new Group("players", List.of("skin-layers")),
+            new Group("players", List.of("skin-layers", "flowing-cape")),
             new Group("chests", List.of("lid-swing")),
+            new Group("items", List.of("resting-items")),
             new Group("inventory", List.of("shulker-peek", "item-play")),
             new Group("sight", List.of("cat-eyes")),
             new Group("chat", List.of("chat-arrival", "chat-style", "chat-sound")),
@@ -179,6 +177,8 @@ public final class SettingsScreen extends Screen {
             new Group("caves_and_the_nether", List.of("cave-dust", "nether-mist")));
     private final class HeaderRow extends Row {
         private final String name;
+        // how many of the group's switches are on, and how many it has
+        int on, all;
 
         HeaderRow(String name) { this.name = name; }
 
@@ -274,10 +274,10 @@ public final class SettingsScreen extends Screen {
                 String text = valueText();
                 // the box is as wide as its longest value needs
                 left = Math.min(left, right - written(text) - 26);
-                soft(graphics, left, middle - 8, right, middle + 8, hovered ? 0xFF3D3D3D : 0xFF323232);
-                write(graphics, text, (left + right - written(text)) / 2, middle - 4, TEXT);
-                write(graphics, "‹", left + 5, middle - 4, hovered ? ACCENT : FAINT);
-                write(graphics, "›", right - 5 - written("›"), middle - 4, hovered ? ACCENT : FAINT);
+                Plate.tinted(graphics, left, middle - 8, right, middle + 6, hovered ? HONEY : mix(tint(), KNOB, 0.7f), hovered ? HONEY_LIP : darker(tint(), 0.35f), 1);
+                write(graphics, text, (left + right - written(text)) / 2, middle - 4, INK);
+                write(graphics, "‹", left + 5, middle - 4, hovered ? INK : darker(tint(), 0.4f));
+                write(graphics, "›", right - 5 - written("›"), middle - 4, hovered ? INK : darker(tint(), 0.4f));
             }
         }
 
@@ -330,32 +330,30 @@ public final class SettingsScreen extends Screen {
     private void slider(GuiGraphicsExtractor graphics, int left, int middle, int right, double value, String text, boolean hovered, boolean held) {
         double share = Math.max(0.0, Math.min(1.0, value));
         boolean live = hovered || held;
-        write(graphics, text, left - 8 - written(text), middle - 4, held ? WARM : live ? TEXT : MUTED);
+        write(graphics, text, left - 8 - written(text), middle - 4, held ? HONEY_LIP : INK);
         int groove = middle - 3;
-        graphics.fill(left, groove, right, groove + 6, 0xFF0B0B0B);
-        graphics.fill(left + 1, groove + 1, right - 1, groove + 5, 0xFF1C1C1C);
-        graphics.fill(left + 1, groove + 1, right - 1, groove + 2, 0xFF141414);
+        graphics.fill(left, groove, right, groove + 6, INK);
+        graphics.fill(left + 1, groove + 1, right - 1, groove + 5, GROOVE);
         int travel = right - left - 8, knob = left + (int) Math.round(travel * share);
-        int honey = live ? ACCENT : mix(0xFF1C1C1C, ACCENT, 0.72f);
+        int honey = live ? mix(HONEY, KNOB, 0.15f) : HONEY;
         if (knob + 3 > left + 1) {
             graphics.fill(left + 1, groove + 1, knob + 4, groove + 5, honey);
             graphics.fill(left + 1, groove + 1, knob + 4, groove + 2, mix(honey, KNOB, 0.4f));
-            graphics.fill(left + 1, groove + 4, knob + 4, groove + 5, mix(honey, 0xFF000000, 0.28f));
+            graphics.fill(left + 1, groove + 4, knob + 4, groove + 5, darker(honey, 0.25f));
         }
         for (int quarter = 1; quarter < 4; quarter++) {
             int mark = left + 4 + travel * quarter / 4;
-            graphics.fill(mark, groove + 1, mark + 1, groove + 5, mark < knob ? mix(honey, 0xFF000000, 0.3f) : 0xFF2C2C2C);
+            graphics.fill(mark, groove + 1, mark + 1, groove + 5, mark < knob ? darker(honey, 0.2f) : mix(GROOVE, KNOB, 0.15f));
         }
         int wide = held ? 10 : 8, tall = held ? 8 : 10, handleLeft = knob + 4 - wide / 2, handleTop = groove + 3 - tall / 2 - (hovered && !held ? 1 : 0);
-        graphics.fill(handleLeft - 1, handleTop - 1, handleLeft + wide + 1, handleTop + tall + 1, 0xFF0B0B0B);
-        graphics.fill(handleLeft, handleTop, handleLeft + wide, handleTop + tall, held ? WARM : 0xFFDCDCDC);
-        graphics.fill(handleLeft, handleTop, handleLeft + wide, handleTop + 1, KNOB);
-        graphics.fill(handleLeft, handleTop, handleLeft + 1, handleTop + tall - 1, KNOB);
-        graphics.fill(handleLeft, handleTop + tall - 2, handleLeft + wide, handleTop + tall, 0xFF8E8E8E);
-        graphics.fill(handleLeft + wide - 1, handleTop + 1, handleLeft + wide, handleTop + tall, 0xFF8E8E8E);
+        graphics.fill(handleLeft - 1, handleTop - 1, handleLeft + wide + 1, handleTop + tall + 1, INK);
+        graphics.fill(handleLeft, handleTop, handleLeft + wide, handleTop + tall, held ? CREAM : KNOB);
+        graphics.fill(handleLeft, handleTop + tall - 2, handleLeft + wide, handleTop + tall, 0xFFD8CCE0);
     }
 
     private record Tune(String group, String key, int low, int high, int step, String unit) {}
+    // the numbers the land's shader is written with
+    private static final java.util.Set<String> RELOADED = java.util.Set.of("wind-strength");
 
     // Honeydusk's numbers, in the order the page of numbers lists them
     private static final List<Tune> TUNES = List.of(
@@ -370,6 +368,7 @@ public final class SettingsScreen extends Screen {
             new Tune("colour", "haze-strength", 25, 200, 25, "%"),
             new Tune("lens", "focus-strength", 25, 200, 25, "%"),
             new Tune("lamps", "lamp-strength", 25, 200, 25, "%"),
+            new Tune("wind", "wind-strength", 0, 300, 25, "%"),
             new Tune("air_and_colour", "ambience-amount", 25, 300, 25, "%"),
             new Tune("chat", "chat-speed", 50, 300, 25, "%"),
             new Tune("night_sky", "aurora-brightness", 25, 200, 25, "%"),
@@ -385,7 +384,12 @@ public final class SettingsScreen extends Screen {
 
         @Override String about() { return Words.say("honeydusk.option." + tune.key + ".about"); }
 
+        @Override Takes takes() { return RELOADED.contains(tune.key) ? Takes.SHADERS : Takes.NOTHING; }
+
         @Override int controlWidth() { return control; }
+
+        // a number written into the land's shader reaches it as the shaders are read again
+        private void changed() { if (RELOADED.contains(tune.key)) noteChange(Takes.SHADERS); }
 
         private double share() { return (HoneyduskOptions.number(tune.key) - tune.low) / (double) (tune.high - tune.low); }
 
@@ -396,6 +400,7 @@ public final class SettingsScreen extends Screen {
         @Override void click(double across, int button) {
             if (button == RIGHT) {
                 HoneyduskOptions.number(tune.key, HoneyduskOptions.standard(tune.key));
+                changed();
                 Sounds.step((float) share());
             } else if (across >= 0.0) {
                 drag(across);
@@ -408,6 +413,7 @@ public final class SettingsScreen extends Screen {
             int under = tune.low + (int) Math.round(Math.max(0.0, Math.min(1.0, (across - 4.0) / (control - 8))) * steps) * tune.step;
             if (under != HoneyduskOptions.number(tune.key)) {
                 HoneyduskOptions.number(tune.key, under);
+                changed();
                 if (Util.getMillis() - ticked > 40L) {
                     ticked = Util.getMillis();
                     Sounds.tick((float) share());
@@ -432,8 +438,8 @@ public final class SettingsScreen extends Screen {
         @Override void drawControl(GuiGraphicsExtractor graphics, int left, int middle, int right, boolean hovered, float seconds) {
             String text = Words.say("honeydusk.screen.reset");
             left = Math.min(left, right - written(text) - 16);
-            soft(graphics, left, middle - 8, right, middle + 8, hovered ? 0xFF3D3D3D : 0xFF323232);
-            write(graphics, text, (left + right - written(text)) / 2, middle - 4, hovered ? ACCENT : TEXT);
+            Plate.tinted(graphics, left, middle - 8, right, middle + 6, hovered ? HONEY : mix(tint(), KNOB, 0.7f), hovered ? HONEY_LIP : darker(tint(), 0.35f), 1);
+            write(graphics, text, (left + right - written(text)) / 2, middle - 4, INK);
         }
 
         @Override void click(double across, int button) {
@@ -465,7 +471,8 @@ public final class SettingsScreen extends Screen {
     private int laidOutWidth = -1;
     private Row grabbed;
     private long lastFrame;
-    private float marker, markerSpeed;
+    // how far each page's plate stands out to the right
+    private Spring[] shifts;
     // how long the screen has been open, in seconds, how high each page's drawing has hopped
     private float sinceOpen;
     private boolean dusk;
@@ -522,7 +529,9 @@ public final class SettingsScreen extends Screen {
                 toggle("ground-occlusion", Cost.NONE, Takes.NOTHING),
                 toggle("creature-pace", Cost.NONE, Takes.NOTHING),
                 toggle("skin-layers", Cost.LOW, Takes.NOTHING),
+                toggle("flowing-cape", Cost.NONE, Takes.NOTHING),
                 toggle("lid-swing", Cost.NONE, Takes.NOTHING),
+                toggle("resting-items", Cost.NONE, Takes.NOTHING),
                 toggle("shulker-peek", Cost.NONE, Takes.NOTHING),
                 toggle("item-play", Cost.NONE, Takes.NOTHING),
                 toggle("cat-eyes", Cost.NONE, Takes.NOTHING),
@@ -676,10 +685,9 @@ public final class SettingsScreen extends Screen {
                 boolean named = false;
                 for (var each : shown.switches) {
                     if (!group.keys.contains(each.key) || !ungrouped.remove(each)) continue;
-                    var row = new SwitchRow(each);
-                    if (!named) row.group = Words.say("honeydusk.group." + group.name);
+                    if (!named) rows.add(new HeaderRow(Words.say("honeydusk.group." + group.name)));
                     named = true;
-                    rows.add(row);
+                    rows.add(new SwitchRow(each));
                 }
             }
             for (var each : ungrouped) rows.add(new SwitchRow(each));
@@ -700,26 +708,22 @@ public final class SettingsScreen extends Screen {
 
     private static void lever(GuiGraphicsExtractor graphics, int left, int middle, float slid, float sliding, boolean hovered) {
         int right = left + 24, groove = middle - 3;
-        graphics.fill(left, groove, right, groove + 6, 0xFF0B0B0B);
-        graphics.fill(left + 1, groove + 1, right - 1, groove + 5, 0xFF1C1C1C);
-        graphics.fill(left + 1, groove + 1, right - 1, groove + 2, 0xFF141414);
+        graphics.fill(left, groove, right, groove + 6, INK);
+        graphics.fill(left + 1, groove + 1, right - 1, groove + 5, GROOVE);
         float way = Math.max(-0.1f, Math.min(1.1f, slid)), on = Math.max(0.0f, Math.min(1.0f, slid));
         int reach = Math.min(5, Math.round(Math.abs(sliding) * 0.5f)), wide = 8 + reach, tall = 10 - Math.min(2, reach / 2);
         int knob = left + Math.round(16.0f * way) - (sliding > 0.0f ? reach : 0);
-        int honey = mix(0xFF1C1C1C, hovered ? ACCENT : mix(0xFF1C1C1C, ACCENT, 0.8f), on);
+        int honey = mix(GROOVE, hovered ? mix(HONEY, KNOB, 0.2f) : HONEY, on);
         if (knob + 4 > left + 1) {
             graphics.fill(left + 1, groove + 1, knob + 4, groove + 5, honey);
-            graphics.fill(left + 1, groove + 1, knob + 4, groove + 2, mix(honey, KNOB, 0.4f * on));
-            graphics.fill(left + 1, groove + 4, knob + 4, groove + 5, mix(honey, 0xFF000000, 0.28f));
+            graphics.fill(left + 1, groove + 1, knob + 4, groove + 2, mix(honey, KNOB, 0.35f * on));
+            graphics.fill(left + 1, groove + 4, knob + 4, groove + 5, darker(honey, 0.25f));
         }
         int top = middle - tall / 2 - (hovered && reach == 0 ? 1 : 0);
-        graphics.fill(knob - 1, top - 1, knob + wide + 1, top + tall + 1, 0xFF0B0B0B);
-        graphics.fill(knob, top, knob + wide, top + tall, mix(0xFFB4B4B4, 0xFFE6E6E6, on));
-        graphics.fill(knob, top, knob + wide, top + 1, KNOB);
-        graphics.fill(knob, top, knob + 1, top + tall - 1, KNOB);
-        graphics.fill(knob, top + tall - 2, knob + wide, top + tall, 0xFF8E8E8E);
-        graphics.fill(knob + wide - 1, top + 1, knob + wide, top + tall, 0xFF8E8E8E);
-        graphics.fill(knob + wide / 2 - 1, top + 3, knob + wide / 2 + 1, top + tall - 4, mix(0xFF8E8E8E, WARM, on));
+        graphics.fill(knob - 1, top - 1, knob + wide + 1, top + tall + 1, INK);
+        graphics.fill(knob, top, knob + wide, top + tall, KNOB);
+        graphics.fill(knob, top + tall - 2, knob + wide, top + tall, 0xFFD8CCE0);
+        graphics.fill(knob + wide / 2 - 1, top + 3, knob + wide / 2 + 1, top + tall - 4, mix(0xFFD8CCE0, HONEY, on));
     }
 
     private static final class Spring {
@@ -801,6 +805,13 @@ public final class SettingsScreen extends Screen {
         return 0xFF000000 | red << 16 | green << 8 | blue;
     }
 
+    private static int darker(int color, float share) { return mix(color, 0xFF000000, share); }
+
+    // a colour as it shows while it comes up out of the ground
+    private static int risen(int color, float share) { return mix(GROUND, color, share); }
+
+    private int tint() { return PAGE_TINTS[page]; }
+
     private static void pill(GuiGraphicsExtractor graphics, int left, int top, int right, int bottom, int color) {
         graphics.fill(left + 1, top, right - 1, bottom, color);
         graphics.fill(left, top + 1, right, bottom - 1, color);
@@ -813,7 +824,11 @@ public final class SettingsScreen extends Screen {
     private int written(String label) { return (int) Math.ceil(Type.BODY.width(label)); }
 
     // where things lie on the screen
-    private static final int HEAD = 34, CARD = 24, BAR = 58, LABEL = 13;
+    private static final int HEAD = 34, CARD = 24;
+    // how tall a card's picture stands, set as the page is laid out
+    private int pictureTall = PICTURE_HEIGHT;
+
+    private int captionLines() { return zoom == 1 ? 2 : 1; }
 
     private int margin() { return Math.max(8, width / 60); }
 
@@ -821,25 +836,25 @@ public final class SettingsScreen extends Screen {
 
     private int listLeft() { return margin() + navWidth() + 14; }
 
-    private int listTop() { return HEAD + 6; }
+    private int listTop() { return HEAD + 10; }
 
     private int listRight() { return width - margin() - 6; }
 
-    private int barTop() { return height - margin() - BAR; }
-
-    private int listBottom() { return barTop() - 8; }
+    private int listBottom() { return height - margin() - 4; }
 
     private boolean pictured() { return pages.get(page).switches != null; }
 
     private void layOut() {
         if (laidOutWidth == listRight() - listLeft()) return;
         laidOutWidth = listRight() - listLeft();
-        int wide = laidOutWidth, gap = 6;
         boolean pictured = pictured();
+        int wide = laidOutWidth, gap = 6;
         zoom = pictured ? Math.max(1, Math.min(3, (wide - 3 * gap) / 4 / PICTURE_WIDTH)) : 1;
         int columns = pictured ? Math.max(1, (wide + gap) / (PICTURE_WIDTH * zoom + gap)) : wide >= 690 && pages.get(page).name.equals(NUMBERS) ? 3 : wide >= 330 ? 2 : 1;
         int card = pictured ? PICTURE_WIDTH * zoom : (wide - gap * (columns - 1)) / columns;
-        int tall = pictured ? LABEL + PICTURE_HEIGHT * zoom + (zoom == 1 ? 24 : 16) : CARD;
+        // the picture sits inside the card's plate, a frame's width in from its edge
+        pictureTall = Math.round((card - 6) * PICTURE_HEIGHT / (float) PICTURE_WIDTH);
+        int tall = pictured ? pictureTall + 10 + 10 * captionLines() : CARD;
         float step = columns > 1 ? (wide - card) / (float) (columns - 1) : 0.0f;
         control = Math.max(56, Math.min(88, card * 42 / 100));
         int top = 0, column = 0;
@@ -849,16 +864,16 @@ public final class SettingsScreen extends Screen {
                 column = 0;
                 row.left = 0;
                 row.right = wide;
-                row.top = top + (top > 0 ? 4 : 0);
-                row.height = 15;
-                top = row.top + row.height + 3;
+                row.top = top + (top > 0 ? 6 : 0);
+                row.height = 16;
+                top = row.top + row.height + 6;
                 continue;
             }
             row.left = Math.round(column * step);
             row.right = row.left + card;
             row.top = top;
             row.height = tall;
-            row.lines = pictured ? Type.BODY.wrap(row.name(), card - 4) : List.of();
+            row.lines = pictured ? Type.BODY.wrap(row.name(), card - 8) : List.of();
             if (++column == columns) {
                 column = 0;
                 top += tall + gap;
@@ -897,7 +912,7 @@ public final class SettingsScreen extends Screen {
     // the pages stand a little closer where the screen is short, so the figure under them keeps its room
     private int pagePitch() { return height < 530 ? 24 : 26; }
 
-    private int pageTop(int index) { return listTop() + 24 + index * pagePitch() + (index >= ownPages() ? 38 : 0); }
+    private int pageTop(int index) { return HEAD + 30 + index * pagePitch() + (index >= ownPages() ? 38 : 0); }
 
     // the looks: each a name and what it sets, so one press dresses Sweet Visuals whole
     private static final String[] LOOKS = {"speed", "balanced", "pretty", "cinema"};
@@ -934,7 +949,7 @@ public final class SettingsScreen extends Screen {
     // how full the measure of load stands, eased towards what is switched on
     private float loadShown;
 
-    private int looksLeft() { return margin() + 26 + (int) Type.TITLE.width("Honeydusk") + 18; }
+    private int looksLeft() { return margin() + 30 + (int) Type.TITLE.width("Honeydusk") + 18; }
 
     private int lookWidth(int look) { return written(Words.say("honeydusk.look." + LOOKS[look])) + 14; }
 
@@ -1006,7 +1021,7 @@ public final class SettingsScreen extends Screen {
         return most > 0.0f ? sum / most : 0.0f;
     }
 
-    private int closeLeft() { return width - margin() - 20; }
+    private int closeLeft() { return width - margin() - 25; }
 
     private int gameLeft() { return closeLeft() - 24; }
 
@@ -1020,7 +1035,7 @@ public final class SettingsScreen extends Screen {
     }
 
     private boolean overClose(double x, double y) {
-        return x >= closeLeft() && x < width - margin() && y >= 7 && y < 27;
+        return x >= closeLeft() && x < closeLeft() + 20 && y >= 7 && y < 27;
     }
 
     private boolean overGame(double x, double y) {
@@ -1035,38 +1050,23 @@ public final class SettingsScreen extends Screen {
         graphics.fill(left + 3, bottom - 1, right - 3, bottom, color);
     }
 
-    private static void corners(GuiGraphicsExtractor graphics, int left, int top, int right, int bottom, int behind, boolean lower) {
-        graphics.fill(left, top, left + 3, top + 1, behind);
-        graphics.fill(left, top + 1, left + 1, top + 3, behind);
-        graphics.fill(right - 3, top, right, top + 1, behind);
-        graphics.fill(right - 1, top + 1, right, top + 3, behind);
-        if (!lower) return;
-        graphics.fill(left, bottom - 1, left + 3, bottom, behind);
-        graphics.fill(left, bottom - 3, left + 1, bottom - 1, behind);
-        graphics.fill(right - 3, bottom - 1, right, bottom, behind);
-        graphics.fill(right - 1, bottom - 3, right, bottom - 1, behind);
-    }
-    // colours that run through a line of letters: honey into dusk and back, and the greens of a meadow
-    private static final int[] DUSK = Shimmer.DUSK, MEADOW = {0xFF8EE07A, 0xFFD5F28A, 0xFF7ED6A5, 0xFFB8EE8E};
+    // honey into dusk and back, the colours the looks burst in
+    private static final int[] DUSK = Shimmer.DUSK;
 
     private static int blend(int[] ring, float at) { return Shimmer.blend(ring, at); }
 
-    private void half(GuiGraphicsExtractor graphics, int top, int bottom, int left, int right, int[] ring, String name, int drawing, float time) {
-        soft(graphics, left, top, right, bottom, 0x8A0C0A14);
-        graphics.fill(left + 3, top, right - 3, top + 1, 0x1EFFFFFF);
-        soft(graphics, left + 1, top + 1, right - 1, bottom - 1, faded(blend(ring, time * 0.05f), 0.07f));
-        sign(graphics, drawing, left + 6, top + 3, blend(ring, time * 0.12f), true);
-        shimmer(graphics, Type.BODY, name, left + 27, top + 8, ring, time);
-        int slices = 24, from = left + 6, wide = right - left - 12;
-        for (int slice = 0; slice < slices; slice++) {
-            graphics.fill(from + wide * slice / slices, top + 20, from + wide * (slice + 1) / slices, top + 21, blend(ring, slice * 0.035f - time * 0.22f));
+    private Identifier groundTexture;
+
+    // the ground: night blue in large pixel checks, laid in tiles of one small picture
+    private void ground(GuiGraphicsExtractor graphics) {
+        if (groundTexture == null) {
+            var image = new NativeImage(NativeImage.Format.RGBA, 64, 64, false);
+            for (int y = 0; y < 64; y++) for (int x = 0; x < 64; x++) image.setPixel(x, y, ((x / 4 + y / 4) & 1) == 0 ? GROUND : CHECK);
+            groundTexture = Identifier.fromNamespaceAndPath("honeydusk", "gui_ground");
+            minecraft.getTextureManager().register(groundTexture, new DynamicTexture(() -> "Sweet Visuals ground", image));
         }
-    }
-    private static void shimmer(GuiGraphicsExtractor graphics, Type type, String text, float x, float y, int[] ring, float time) {
-        for (int letter = 0; letter < text.length(); letter++) {
-            String one = text.substring(letter, letter + 1);
-            type.draw(graphics, one, x, y, blend(ring, letter * 0.07f - time * 0.3f));
-            x += type.width(one);
+        for (int y = 0; y < height; y += 96) for (int x = 0; x < width; x += 96) {
+            graphics.blit(RenderPipelines.GUI_TEXTURED, groundTexture, x, y, 0.0f, 0.0f, 96, 96, 64, 64, 64, 64, 0xFFFFFFFF);
         }
     }
 
@@ -1226,6 +1226,10 @@ public final class SettingsScreen extends Screen {
         }).orElse(null);
     }
 
+    // the screen lays its own ground over everything, so the game's blurred world is never drawn under it
+    @Override
+    public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {}
+
     @Override
     public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
         var fitted = graphics.pose();
@@ -1259,36 +1263,42 @@ public final class SettingsScreen extends Screen {
         warp *= (float) Math.exp(-seconds * 3.6f);
         float there = Math.max(0.0f, Math.min(1.0f, realm.at)), shine = Util.getMillis() % 1_000_000L / 1000.0f;
         super.extractRenderState(graphics, mouseX, mouseY, partialTick);
-        graphics.fill(0, 0, width, height, faded(0xFF07060C, 0.6f));
-        graphics.fillGradient(0, 0, width, height, faded(mix(0xFF6FB6FF, 0xFF8B6BFF, there), 0.16f), faded(mix(0xFF5FBF7A, 0xFFFF8A5C, there), 0.10f));
-        graphics.fillGradient(0, 0, width, 110, faded(tint, 0.10f), faded(tint, 0.0f));
+        // one dark ground, so the plates stand out and nothing glares
+        ground(graphics);
         motes(graphics, tint, there, seconds);
-        soft(graphics, listLeft() - 6, HEAD + 4, width - margin, listBottom() + 2, faded(0xFF0C0A14, 0.5f));
-        graphics.fill(listLeft() - 3, HEAD + 4, width - margin - 3, HEAD + 5, faded(0xFFFFFFFF, 0.10f));        var pose = graphics.pose();
-        float headIn = overshoot(sinceOpen / 0.34f), sideIn = overshoot((sinceOpen - 0.05f) / 0.36f), footIn = overshoot((sinceOpen - 0.1f) / 0.36f);
+        var pose = graphics.pose();
+        float headIn = overshoot(sinceOpen / 0.34f), sideIn = overshoot((sinceOpen - 0.05f) / 0.36f);
 
-        // the head: the mark and the name, the switch for everything with its key, the way out
+        // the head: one blue banner with a line run round inside it, the mark and the name, the looks, the switch for everything, the way out
         pose.pushMatrix();
         pose.translate(0.0f, Math.round((headIn - 1.0f) * 44.0f));
+        int tab = darker(BLUE, 0.28f), tabLip = darker(BLUE, 0.55f), inner = mix(BLUE, KNOB, 0.25f);
+        Plate.tinted(graphics, margin, 3, width - margin, 31, BLUE, darker(BLUE, 0.38f), 2);
+        graphics.fill(margin + 3, 5, width - margin - 3, 6, inner);
+        graphics.fill(margin + 3, 28, width - margin - 3, 29, inner);
+        graphics.fill(margin + 2, 6, margin + 3, 28, inner);
+        graphics.fill(width - margin - 3, 6, width - margin - 2, 28, inner);
         var logo = logo();
         if (logo != null) {
             // the logo floats: it rises and sinks a little and leans with it
             pose.pushMatrix();
-            pose.translate(margin + 10, 17.0f + (float) Math.sin(shine * 2.1f) * 1.2f);
+            pose.translate(margin + 15, 17.0f + (float) Math.sin(shine * 2.1f) * 1.2f);
             pose.rotate((float) Math.sin(shine * 1.3f) * 0.06f);
-            graphics.blit(RenderPipelines.GUI_TEXTURED, logo, -9, -7, 0.0f, 0.0f, 20, 16, 20, 16, 20, 16, 0xFF120F0C);
+            graphics.blit(RenderPipelines.GUI_TEXTURED, logo, -9, -7, 0.0f, 0.0f, 20, 16, 20, 16, 20, 16, 0x80000000 | darker(BLUE, 0.5f) & 0xFFFFFF);
             graphics.blit(RenderPipelines.GUI_TEXTURED, logo, -10, -8, 0.0f, 0.0f, 20, 16, 20, 16, 20, 16, 0xFFFFFFFF);
             pose.popMatrix();
         }
+        // the name runs from cream into honey and stands on a shadow of the banner's own blue
         String title = "Honeydusk";
-        float pen = margin + 26;
+        float pen = margin + 30;
         for (int letter = 0; letter < title.length(); letter++) {
             String one = title.substring(letter, letter + 1);
             float swell = (float) Math.max(0.0, Math.sin(sinceOpen * 7.0f - letter * 0.55f)) * (float) Math.exp(-Math.max(0.0f, sinceOpen - 0.3f) * 1.6f);
-            Type.TITLE.draw(graphics, one, pen, 10 - Math.round(swell * 5.0f), mix(blend(DUSK, letter * 0.085f - shine * 0.28f), KNOB, swell * 0.6f));
+            int lifted = 10 - Math.round(swell * 5.0f);
+            Type.TITLE.draw(graphics, one, pen + 1, lifted + 1, darker(BLUE, 0.45f));
+            Type.TITLE.draw(graphics, one, pen, lifted, mix(mix(0xFFFFF8DE, 0xFFFFCE6C, letter / (float) (title.length() - 1)), KNOB, swell * 0.6f));
             pen += Type.TITLE.width(one);
         }
-        graphics.fill(margin, HEAD, width - margin, HEAD + 1, EDGE);
         boolean visuals = HoneyduskOptions.visuals(), masterHover = overMaster(mouseX, mouseY);
         int overHead = lookAt(mouseX, mouseY) >= 0 ? lookAt(mouseX, mouseY) : masterHover ? 10 : overClose(mouseX, mouseY) ? 11 : overGame(mouseX, mouseY) ? 12 : -1;
         if (overHead != pointedHead) {
@@ -1297,110 +1307,100 @@ public final class SettingsScreen extends Screen {
         }
         master.move(visuals ? 1.0f : 0.0f, seconds, 520.0f, 30.0f);
         int at = masterLeft();
-        at += write(graphics, Words.say("honeydusk.screen.visuals"), at, 13, masterHover ? TEXT : MUTED) + 6;
+        at += write(graphics, Words.say("honeydusk.screen.visuals"), at, 13, masterHover ? KNOB : PALE) + 6;
         String key = honeydusk.Keys.switchKey();
         if (!key.isEmpty()) {
             // the key that does the same, drawn as a key
-            soft(graphics, at, 9, at + written(key) + 10, 25, 0xFF2B2B2B);
-            graphics.fill(at + 1, 23, at + written(key) + 9, 24, 0xFF1A1A1A);
-            write(graphics, key, at + 5, 13, BODY);
+            Plate.tinted(graphics, at, 9, at + written(key) + 10, 24, tab, tabLip, 2);
+            write(graphics, key, at + 5, 13, PALE);
             at += written(key) + 16;
         }
         lever(graphics, at, 17, master.at, master.speed, masterHover);
+        plain = true;
         boolean closeHover = overClose(mouseX, mouseY);
-        soft(graphics, closeLeft(), 7, width - margin, 27, closeHover ? HOVER : ITEM);
-        sign(graphics, CROSS, closeLeft() + 2, 9, closeHover ? TEXT : MUTED, closeHover);
+        Plate.tinted(graphics, closeLeft(), 7, closeLeft() + 20, 25, closeHover ? mix(ROSE, KNOB, 0.2f) : ROSE, darker(ROSE, 0.4f), 2);
+        sign(graphics, CROSS, closeLeft() + 2, 8, INK, closeHover);
         // the game's own screen, beside the way out
         boolean gameHover = overGame(mouseX, mouseY);
-        soft(graphics, gameLeft(), 7, gameLeft() + 20, 27, gameHover ? HOVER : ITEM);
-        sign(graphics, SCREEN, gameLeft() + 2, 9, gameHover ? TEXT : MUTED, gameHover);
+        Plate.tinted(graphics, gameLeft(), 7, gameLeft() + 20, 25, gameHover ? darker(BLUE, 0.16f) : tab, tabLip, 2);
+        sign(graphics, SCREEN, gameLeft() + 2, 8, PALE, gameHover);
+        plain = false;
         if (looksFit()) {
-            // the looks: the one that is worn stands in running colours, the others wait as plain tabs
+            // the looks: the one that is worn is a honey plate, the others wait in the banner's darker blue
             int worn = look(), pointed = lookAt(mouseX, mouseY), left = looksLeft();
             for (int look = 0; look < LOOKS.length; look++) {
                 String name = Words.say("honeydusk.look." + LOOKS[look]);
                 int wide = lookWidth(look);
                 lookRise[look].move(look == pointed ? 1.0f : 0.0f, seconds, 500.0f, 14.0f);
                 int top = 8 - Math.round(lookRise[look].at * 2.0f);
-                if (look == worn) {
-                    for (int slice = 0; slice < 8; slice++) {
-                        boolean end = slice == 0 || slice == 7;
-                        graphics.fill(left + wide * slice / 8, top + (end ? 2 : 0), left + wide * (slice + 1) / 8, top + 18 - (end ? 2 : 0), blend(DUSK, look * 0.21f + slice * 0.03f - shine * 0.2f));
-                    }
-                    write(graphics, name, left + 7, top + 5, 0xFF201812);
-                } else {
-                    soft(graphics, left, top, left + wide, top + 18, look == pointed ? HOVER : ITEM);
-                    write(graphics, name, left + 7, top + 5, look == pointed ? TEXT : BODY);
-                }
+                boolean on = look == worn;
+                Plate.tinted(graphics, left, top, left + wide, top + 17, on ? HONEY : look == pointed ? darker(BLUE, 0.16f) : tab, on ? HONEY_LIP : tabLip, 2);
+                write(graphics, name, left + 7, top + 5, on ? INK : PALE);
                 left += wide + 4;
             }
             int jar = left + 26;
             if (jar + 120 < masterLeft()) {
                 loadShown += (load() - loadShown) * Math.min(1.0f, seconds * 6.0f);
-                sign(graphics, MARK, jar - 20, 9, ACCENT, true);
-                pill(graphics, jar, 10, jar + 58, 24, 0xFF0B0B0B);
-                pill(graphics, jar + 1, 11, jar + 57, 23, 0xFF1C1C1C);
+                sign(graphics, MARK, jar - 20, 9, HONEY, true);
+                Plate.draw(graphics, jar, 10, jar + 58, 24, darker(BLUE, 0.5f), mix(BLUE, KNOB, 0.2f), tabLip, 1);
                 int level = jar + 3 + Math.round(52.0f * loadShown);
                 for (int y = 12; y < 22; y++) {
                     int wave = Math.round((float) Math.sin(shine * 4.0f + y * 0.9f) * 1.3f * Math.min(1.0f, loadShown * 8.0f));
                     int honey = mix(mix(GOOD, ACCENT, Math.min(1.0f, loadShown * 2.2f)), BAD, Math.max(0.0f, loadShown * 2.2f - 1.2f));
-                    if (level + wave > jar + 3) graphics.fill(jar + 3, y, Math.min(jar + 55, level + wave), y + 1, y < 14 ? mix(honey, KNOB, 0.35f) : y > 19 ? mix(honey, 0xFF000000, 0.2f) : honey);
+                    if (level + wave > jar + 3) graphics.fill(jar + 3, y, Math.min(jar + 55, level + wave), y + 1, y < 14 ? mix(honey, KNOB, 0.35f) : y > 19 ? darker(honey, 0.2f) : honey);
                 }
-                write(graphics, minecraft.getFps() + " " + Words.say("honeydusk.screen.fps"), jar + 64, 13, MUTED);
+                write(graphics, minecraft.getFps() + " " + Words.say("honeydusk.screen.fps"), jar + 64, 13, PALE);
             }
         }
         pose.popMatrix();
 
-        // the pages, down the left: each a drawing in its own colour on a small tile, with its name
+        // the pages, down the left: each a plate in its own pastel, the open one honey and standing out to the right
         int overPage = pageAt(mouseX, mouseY), navLeft = margin, navRight = margin + navWidth();
         if (overPage != pointedPage) {
             pointedPage = overPage;
             if (overPage >= 0 && overPage != page) Sounds.point();
         }
-        // the marker of the open page slides to it as a spring does
-        for (float left = Math.min(seconds, 0.05f); left > 0.0f; left -= 0.004f) {
-            float step = Math.min(left, 0.004f);
-            markerSpeed += ((page - marker) * 480.0f - markerSpeed * 34.0f) * step;
-            marker += markerSpeed * step;
+        if (shifts == null || shifts.length != pages.size()) {
+            shifts = new Spring[pages.size()];
+            for (int index = 0; index < shifts.length; index++) shifts[index] = new Spring();
+            shifts[page].at = 6.0f;
         }
         pose.pushMatrix();
         int navSlid = Math.round((sideIn - 1.0f) * (navWidth() + margin + 20));
         pose.translate(navSlid, 0.0f);
-        if (navWidth() > 30) {
-            int own = ownPages();
-            half(graphics, HEAD + 4, pageTop(own - 1) + 25, navLeft, navRight, MEADOW, Words.say("honeydusk.half.game"), SCREEN, shine);
-            half(graphics, pageTop(own) - 24, pageTop(pages.size() - 1) + 25, navLeft, navRight, DUSK, Words.say("honeydusk.half.own"), MARK, shine);
-        }
-        int under = Math.max(0, Math.min(pages.size() - 1, (int) Math.floor(marker))), over = Math.min(pages.size() - 1, under + 1);
-        int markerTop = Math.round(pageTop(under) + (pageTop(over) - pageTop(under)) * (marker - under)), stretch = Math.min(12, Math.round(Math.abs(markerSpeed) * 1.4f));
-        int markerFrom = markerTop - (markerSpeed < 0.0f ? stretch : 0), markerTo = markerTop + 22 + (markerSpeed > 0.0f ? stretch : 0);
-        if (navWidth() > 30) soft(graphics, navLeft + 3 + stretch / 4, markerFrom, navRight - 3 - stretch / 4, markerTo, HOVER);
-        graphics.fill(navLeft + 3, markerFrom + 5, navLeft + 5, markerTo - 5, mix(PAGE_TINTS[Math.max(0, Math.min(pages.size() - 1, Math.round(marker)))], tint, 0.5f));
         boolean named = navWidth() > 30;
-
+        if (named) {
+            write(graphics, Words.say("honeydusk.half.game"), navLeft + 2, pageTop(0) - 13, 0xFFC8EEC4);
+            write(graphics, Words.say("honeydusk.half.own"), navLeft + 2, pageTop(ownPages()) - 15, 0xFFFFD696);
+        }
         for (int index = 0; index < pages.size(); index++) {
-            int y = pageTop(index);
-            boolean open = index == page, lit = open || index == overPage;
-            if (named && lit && !open) soft(graphics, navLeft + 3, y, navRight - 3, y + 22, ITEM);
+            int y = pageTop(index), pageTint = PAGE_TINTS[index];
+            boolean open = index == page, pointed = index == overPage;
+            var shift = shifts[index];
+            shift.move(open ? 6.0f : pointed ? 2.0f : 0.0f, seconds, 420.0f, 20.0f);
             // a page's drawing hops under the pointer and when its page is opened
             var hop = hops[index % hops.length];
-            hop.move(index == overPage ? 1.0f : 0.0f, seconds, 520.0f, 13.0f);
+            hop.move(pointed ? 1.0f : 0.0f, seconds, 520.0f, 13.0f);
             int hopped = Math.round(Math.max(-1.5f, hop.at) * 3.0f);
-            soft(graphics, navLeft + 7, y + 1, navLeft + 27, y + 21, mix(0xFF1B1B1B, PAGE_TINTS[index], open ? 0.5f : lit ? 0.34f : 0.2f));
-            sign(graphics, drawingOf(index), navLeft + 9, y + 3 - hopped, lit ? mix(PAGE_TINTS[index], KNOB, 0.3f) : PAGE_TINTS[index], lit);
-            if (named) write(graphics, Words.say("honeydusk.page." + pages.get(index).name), navLeft + 32, y + 7, open ? TEXT : lit ? BODY : MUTED);
-            if (named && pages.get(index).switches != null) {
-                // how many of the page's switches are on, small at the row's end
-                int on = 0;
-                int counted = 0;
+            int x0 = navLeft + Math.round(shift.at), x1 = (named ? navRight - 6 : navLeft + 22) + Math.round(shift.at);
+            int fill = open ? HONEY : pointed ? mix(pageTint, KNOB, 0.2f) : pageTint;
+            Plate.tinted(graphics, x0, y, x1, y + 19, fill, open ? HONEY_LIP : darker(pageTint, 0.4f), 2);
+            plain = true;
+            sign(graphics, drawingOf(index), x0 + 3, y + 2 - hopped, darker(fill, 0.55f), open || pointed);
+            plain = false;
+            if (!named) continue;
+            String name = Words.say("honeydusk.page." + pages.get(index).name);
+            write(graphics, name, x0 + 22, y + 6, INK);
+            if (pages.get(index).switches != null) {
+                // how many of the page's switches are on, small at the plate's end, where the name leaves room for it
+                int on = 0, counted = 0;
                 for (var each : pages.get(index).switches) {
                     if (CHOICES.containsKey(each.key)) continue;
                     counted++;
                     if (HoneyduskOptions.get(each.key)) on++;
                 }
                 String count = on + "/" + counted;
-                // only where the page's name leaves room for it
-                if (navLeft + 38 + written(Words.say("honeydusk.page." + pages.get(index).name)) < navRight - 8 - written(count)) write(graphics, count, navRight - 8 - written(count), y + 7, open ? MUTED : FAINT);
+                if (x0 + 28 + written(name) < x1 - 5 - written(count)) write(graphics, count, x1 - 5 - written(count), y + 6, darker(fill, 0.45f));
             }
         }
 
@@ -1410,29 +1410,27 @@ public final class SettingsScreen extends Screen {
         }
         pose.popMatrix();
 
-        // the page: its settings group by group, a page comes up into place as it opens
+        // the page: its settings group by group under honey headings, a page comes up into place as it opens
         int listLeft = listLeft(), listTop = listTop(), listRight = listRight(), listBottom = listBottom();
         boolean pictured = pictured();
         var hovered = grabbed != null ? grabbed : rowAt(mouseX, mouseY);
-        if (hovered != null && hovered != shownRow) {
+        if (hovered != shownRow) {
             shownRow = hovered;
             shownFor = 0.0f;
-            if (grabbed == null) Sounds.point();
+            if (hovered != null && grabbed == null) Sounds.point();
         }
         shownFor += seconds;
-        graphics.enableScissor(0, HEAD + 5, width, listBottom + 2);
-        Row opener = null;
+        HeaderRow heading = null;
         for (var row : rows) {
-            if (row instanceof HeaderRow) continue;
-            if (row.group != null) {
-                opener = row;
-                opener.groupOn = opener.groupAll = 0;
+            if (row instanceof HeaderRow header) {
+                heading = header;
+                header.on = header.all = 0;
+            } else if (heading != null && row instanceof SwitchRow && row.value() == null) {
+                heading.all++;
+                if (row.lit()) heading.on++;
             }
-            if (opener == null) continue;
-            if (row.value() != null) continue;
-            opener.groupAll++;
-            if (row.lit()) opener.groupOn++;
         }
+        graphics.enableScissor(0, HEAD + 5, width, listBottom + 2);
         int order = 0;
         for (var row : rows) {
             float coming = Math.max(0.0f, Math.min(1.0f, (sincePage - order++ * 0.014f) / 0.26f));
@@ -1440,122 +1438,15 @@ public final class SettingsScreen extends Screen {
             int y = listTop + row.top - Math.round(scroll) + Math.round((1.0f - arrived) * 12.0f * pageWay);
             int left = listLeft + row.left, right = listLeft + row.right, bottom = y + row.height;
             if (bottom < listTop - 4 || y > listBottom) continue;
-            if (row instanceof HeaderRow) {
-                graphics.fill(left + 1, y + 6, left + 5, y + 10, mix(GROUND, tint, arrived));
-                int name = write(graphics, row.name().toUpperCase(java.util.Locale.ROOT), left + 10, y + 4, mix(GROUND, MUTED, arrived));
-                graphics.fill(left + 16 + name, y + 8, right, y + 9, mix(GROUND, EDGE, arrived));
+            if (row instanceof HeaderRow header) {
+                heading(graphics, header, left, right, y, tint, arrived);
                 continue;
             }
             row.lift.move(row == hovered ? 1.0f : 0.0f, seconds, 460.0f, 17.0f);
             row.squash.move(0.0f, seconds, 620.0f, 13.0f);
             row.lifted = Math.max(0.0f, Math.min(1.0f, row.lift.at));
             if (pictured) {
-                if (row.group != null) {
-                    // the group it opens is named above it, up to where the next group's name begins
-                    graphics.enableScissor(left, y, right, y + LABEL);
-                    graphics.fill(left + 1, y + 3, left + 4, y + 6, mix(GROUND, tint, arrived));
-                    int labelled = write(graphics, row.group, left + 8, y + 1, mix(GROUND, MUTED, arrived));
-                    // how many of the group are on, where the card is wide enough to hold it whole
-                    String count = row.groupOn + "/" + row.groupAll;
-                    if (left + 14 + labelled + written(count) <= right) write(graphics, count, left + 14 + labelled, y + 1, mix(GROUND, row.groupOn > 0 ? mix(FAINT, tint, 0.5f) : FAINT, arrived));
-                    graphics.disableScissor();
-                }
-                y += LABEL;
-                int pictureBottom = y + PICTURE_HEIGHT * zoom;
-                float goal = row.lit() ? 1.0f : 0.0f;
-                spring(row, goal, seconds);
-                float middleX = (left + right) / 2.0f, middleY = (y + pictureBottom) / 2.0f;
-                float size = (0.5f + 0.5f * popped) * (1.0f + 0.028f * row.lift.at), flat = row.squash.at * 0.11f;
-                boolean wobbly = row.jelly(seconds, row == grabbed && pulledMost >= 5.0f);
-                pose.pushMatrix();
-                pose.translate(middleX, middleY);
-                pose.rotate(row.lift.speed * 0.0035f + row.squash.speed * 0.0012f);
-                pose.scale(size * (1.0f - flat * 0.6f), size * (1.0f + flat));
-                pose.translate(-middleX, -middleY);
-                int behind = mix(GROUND, tint, row.lifted * arrived);
-                if (!wobbly) soft(graphics, left + 1, y + 3, right + 1, pictureBottom + 3, faded(0xFF000000, 0.35f * arrived));
-                if (row.lifted > 0.04f && !wobbly) {
-                    // a glow in the page's colour gathers round the card under the pointer
-                    for (int ring = 4; ring >= 2; ring--) soft(graphics, left - ring, y - ring, right + ring, pictureBottom + ring, faded(tint, 0.07f * row.lifted * (5 - ring)));
-                    soft(graphics, left - 1, y - 1, right + 1, pictureBottom + 1, behind);
-                }
-                var shows = row.picture() == null ? null : picture(row.picture());
-                int shade = Math.round(255.0f * Math.min(1.0f, 0.32f + 0.58f * row.slid + 0.10f * row.lifted) * arrived);
-                if (shows != null) {
-                    int fine = pictureScale.getOrDefault(row.picture(), 1);
-                    int ink = 0xFF000000 | shade << 16 | shade << 8 | shade;
-                    if (wobbly) {
-                        int tall = pictureBottom - y;
-                        soft(graphics, left + 1 + Math.round(row.jellyX[BANDS / 2].at), y + 3 + Math.round(row.jellyY[0].at), right + 1 + Math.round(row.jellyX[BANDS / 2].at),
-                                pictureBottom + 3 + Math.round(row.jellyY[BANDS].at), faded(0xFF000000, 0.3f * arrived));
-                        float shifted = row.jellyY[0].at;
-                        for (int line = 0; line < tall; line++) {
-                            float along = (line + 1) * BANDS / (float) tall;
-                            int band = Math.min(BANDS - 1, (int) along);
-                            float part = along - band, eased = part * part * (3.0f - 2.0f * part);
-                            float next = row.jellyY[band].at + (row.jellyY[band + 1].at - row.jellyY[band].at) * eased;
-                            int from = y + line + Math.round(shifted), to = y + line + 1 + Math.round(next);
-                            int aside = Math.round(row.jellyX[band].at + (row.jellyX[band + 1].at - row.jellyX[band].at) * eased);
-                            int bulge = Math.round((shifted - next) * BANDS * 0.3f) - (line == 0 || line == tall - 1 ? 2 : line == 1 || line == tall - 2 ? 1 : 0);
-                            shifted = next;
-                            if (to <= from) continue;
-                            graphics.blit(RenderPipelines.GUI_TEXTURED, shows, left + aside - bulge, from, 0.0f, PICTURE_HEIGHT * fine * line / (float) tall, right - left + 2 * bulge, to - from,
-                                    PICTURE_WIDTH * fine, Math.max(1, PICTURE_HEIGHT * fine / tall), PICTURE_WIDTH * fine, PICTURE_HEIGHT * fine, ink);
-                            // a wet light along its top and a shade along its foot
-                            if (line == 1) graphics.fill(left + aside - bulge + 2, from, right + aside + bulge - 2, to, 0x48FFFFFF);
-                            if (line >= tall - 3 && line < tall - 1) graphics.fill(left + aside - bulge + 1, from, right + aside + bulge - 1, to, 0x38000000);
-                        }
-                    } else {
-                        graphics.blit(RenderPipelines.GUI_TEXTURED, shows, left, y, 0.0f, 0.0f, right - left, pictureBottom - y, PICTURE_WIDTH * fine, PICTURE_HEIGHT * fine,
-                                PICTURE_WIDTH * fine, PICTURE_HEIGHT * fine, ink);
-                    }
-                } else {
-                    graphics.fillGradient(left, y, right, pictureBottom, mix(ITEM, tint, 0.34f * arrived * (0.5f + 0.5f * row.slid)), mix(ITEM, tint, 0.1f * arrived));
-                    pose.pushMatrix();
-                    pose.translate((left + right) / 2.0f, (y + pictureBottom) / 2.0f);
-                    pose.scale(3.0f * zoom, 3.0f * zoom);
-                    plain = true;
-                    sign(graphics, drawingOf(page), -8, -8, faded(mix(tint, KNOB, 0.25f), arrived * (0.45f + 0.55f * row.slid)), row == hovered);
-                    plain = false;
-                    pose.popMatrix();
-                }
-                row.gleamed = row == hovered ? row.gleamed + seconds : 0.0f;
-                if (row.gleamed > 0.0f && row.gleamed < 0.5f && !wobbly) {
-                    // a slanted band of light runs across the picture once
-                    int tall = pictureBottom - y, run = Math.round((right - left + tall) * row.gleamed / 0.5f) - tall / 2;
-                    for (int step = 0; step < 8; step++) {
-                        int from = Math.max(left, left + run + (7 - step) * tall / 16), to = Math.min(right, from + 14);
-                        if (to > from) graphics.fill(from, y + tall * step / 8, to, y + tall * (step + 1) / 8, faded(0xFFFFFFFF, 0.22f * (1.0f - row.gleamed / 0.5f)));
-                    }
-                }
-                if (!wobbly) {
-                    graphics.fill(left + 3, y, right - 3, y + 1, 0x38FFFFFF);
-                    graphics.fill(left + 3, pictureBottom - 2, right - 3, pictureBottom, 0x38000000);
-                }
-                if (!wobbly) corners(graphics, left, y, right, pictureBottom, behind, true);
-                // the switch rides the card's top line, the name its bottom line
-                pose.pushMatrix();
-                if (wobbly) pose.translate(row.jellyX[0].at, row.jellyY[0].at);
-                if (arrived > 0.6f) {
-                    // it stands on a dark plate, so it reads on any picture
-                    int switchLeft = right - 31, switchTop = y + 4;
-                    soft(graphics, switchLeft - 3, switchTop - 1, switchLeft + 27, switchTop + 13, 0xD0101010);
-                    if (row.value() == null) lever(graphics, switchLeft, switchTop + 6, row.slid, row.sliding, row == hovered);
-                    else write(graphics, row.value(), switchLeft + 12 - written(row.value()) / 2, switchTop + 2, row == hovered ? WARM : TEXT);
-                    if (row.burst) {
-                        row.burst = false;
-                        burst(switchLeft + 18, switchTop + 6, tint);
-                    }
-                }
-                pose.popMatrix();
-                pose.pushMatrix();
-                if (wobbly) pose.translate(row.jellyX[BANDS].at, row.jellyY[BANDS].at);
-                int ink = mix(GROUND, mix(row.lit() ? BODY : FAINT, TEXT, row.lifted), arrived);
-                for (int line = 0; line < Math.min(zoom == 1 ? 2 : 1, row.lines.size()); line++) {
-                    write(graphics, row.lines.get(line), left + 2, pictureBottom + 5 + line * 10, ink);
-                }
-                pose.popMatrix();
-                pose.popMatrix();
+                card(graphics, row, left, right, y, tint, arrived, popped, row == hovered, seconds);
                 continue;
             }
             // a row leans towards the pointer and dips under a press
@@ -1564,87 +1455,208 @@ public final class SettingsScreen extends Screen {
             right += nudge;
             y += Math.round(row.squash.at * -3.0f);
             bottom = y + row.height;
-            int face = mix(GROUND, mix(ITEM, HOVER, row.lifted), arrived);
-            soft(graphics, left + 1, y + 2, right + 1, bottom + 2, faded(0xFF000000, 0.28f * arrived));
-            soft(graphics, left, y, right, bottom, face);
-            int middle = (y + bottom) / 2;
+            int face = risen(mix(mix(tint, KNOB, 0.45f), KNOB, 0.3f * row.lifted), arrived);
+            Plate.tinted(graphics, left, y, right, bottom - 2, face, risen(darker(tint, 0.45f), arrived), 2);
+            int middle = (y + bottom - 2) / 2;
             graphics.enableScissor(left, y, right - 6 - row.controlWidth() - 5, bottom);
-            write(graphics, row.name(), left + 6, middle - 4, mix(face, row.lit() ? TEXT : MUTED, arrived));
+            write(graphics, row.name(), left + 6, middle - 4, risen(row.lit() ? INK : mix(INK, tint, 0.5f), arrived));
             graphics.disableScissor();
             if (arrived > 0.6f) row.drawControl(graphics, right - 6 - control, middle, right - 6, row == hovered, seconds);
         }
         graphics.disableScissor();
         float most = mostScroll();
-        if (scroll > 1.0f) graphics.fillGradient(listLeft - 6, HEAD + 5, width - margin, HEAD + 26, faded(0xFF0C0A14, 0.92f), 0x000C0A14);
-        if (scroll < most - 1.0f) graphics.fillGradient(listLeft - 6, listBottom - 20, width - margin, listBottom + 2, 0x000C0A14, faded(0xFF0C0A14, 0.92f));
+        if (scroll > 1.0f) graphics.fillGradient(listLeft - 6, HEAD + 5, width - margin, HEAD + 22, faded(GROUND, 0.95f), faded(GROUND, 0.0f));
+        if (scroll < most - 1.0f) graphics.fillGradient(listLeft - 6, listBottom - 16, width - margin, listBottom + 2, faded(GROUND, 0.0f), faded(GROUND, 0.95f));
         if (most > 0.0f) {
             int track = listBottom - listTop, bar = Math.max(14, Math.round(track * track / (track + most)));
             int from = listTop + Math.round((track - bar) * scroll / most);
-            pill(graphics, listRight + 3, from, listRight + 6, from + bar, mix(0xFF3E3E3E, tint, 0.5f));
+            pill(graphics, listRight + 3, from, listRight + 6, from + bar, darker(tint, 0.2f));
         }
 
         sparks(graphics, seconds);
+        if (shownRow != null && grabbed == null) about(graphics, shownRow, tint, pictured);
+        else if (restartNeeded) {
+            // a change that waits for a restart is told in a honey plate at the page's foot
+            String told = Words.say("honeydusk.screen.restart_to_finish");
+            int wide = written(told) + 14;
+            Plate.tinted(graphics, listRight - wide, listBottom - 16, listRight, listBottom - 2, HONEY, HONEY_LIP, 2);
+            write(graphics, told, listRight - wide + 7, listBottom - 12, INK);
+        }
+    }
 
+    // a group's name on a honey plate in the middle, with dots running out to either side
+    private void heading(GuiGraphicsExtractor graphics, HeaderRow header, int left, int right, int y, int tint, float arrived) {
+        String count = header.all > 0 ? header.on + "/" + header.all : "";
+        int wide = written(header.name()) + 14 + (count.isEmpty() ? 0 : written(count) + 6), plateLeft = (left + right - wide) / 2;
+        Plate.dots(graphics, left + 4, plateLeft - 6, y + 6, faded(tint, arrived), true);
+        Plate.dots(graphics, plateLeft + wide + 6, right - 4, y + 6, faded(HONEY, arrived), false);
+        Plate.tinted(graphics, plateLeft, y, plateLeft + wide, y + 14, risen(HONEY, arrived), risen(HONEY_LIP, arrived), 2);
+        int at = plateLeft + 7 + write(graphics, header.name(), plateLeft + 7, y + 3, risen(INK, arrived));
+        if (!count.isEmpty()) write(graphics, count, at + 6, y + 3, risen(darker(HONEY, 0.45f), arrived));
+    }
+
+    // a card: a plate in the page's pastel, its picture set in a darker frame, its name under it and its switch on a tag at the top
+    private void card(GuiGraphicsExtractor graphics, Row row, int left, int right, int y, int tint, float arrived, float popped, boolean hovered, float seconds) {
+        var pose = graphics.pose();
+        int plateBottom = y + row.height - 2;
+        spring(row, row.lit() ? 1.0f : 0.0f, seconds);
+        float middleX = (left + right) / 2.0f, middleY = (y + plateBottom) / 2.0f;
+        float size = (0.5f + 0.5f * popped) * (1.0f + 0.028f * row.lift.at), flat = row.squash.at * 0.11f;
+        boolean wobbly = row.jelly(seconds, row == grabbed && pulledMost >= 5.0f);
+        row.gleamed = hovered && !wobbly ? row.gleamed + seconds : 0.0f;
         pose.pushMatrix();
-        pose.translate(0.0f, Math.round((1.0f - footIn) * 70.0f));
-        int barTop = barTop(), inner = listLeft + 4, innerRight = width - margin - 8;
-        soft(graphics, listLeft - 6, barTop, width - margin, height - margin, 0xE61A1820);
-        graphics.fill(listLeft - 3, barTop, width - margin - 3, barTop + 1, 0x1EFFFFFF);
-        graphics.fill(listLeft - 6, barTop + 6, listLeft - 4, height - margin - 6, tint);
-        if (shownRow == null) {
-            sign(graphics, drawingOf(page), inner - 1, barTop + 6, tint, true);
-            Type.TITLE.draw(graphics, Words.say("honeydusk.page." + pages.get(page).name), inner + 20, barTop + 7, TEXT);
-            if (pictured) {
-                // what the hand can do with a card, each on the key that does it
-                int at3 = inner;
-                for (String hint : new String[] {"click", "pull"}) {
-                    String cap = Words.say("honeydusk.hint." + hint + ".key"), does = Words.say("honeydusk.hint." + hint);
-                    soft(graphics, at3, barTop + 28, at3 + written(cap) + 10, barTop + 43, 0xFF34323C);
-                    graphics.fill(at3 + 1, barTop + 41, at3 + written(cap) + 9, barTop + 43, 0xFF1C1A22);
-                    write(graphics, cap, at3 + 5, barTop + 31, TEXT);
-                    at3 += written(cap) + 16;
-                    at3 += write(graphics, does, at3, barTop + 31, MUTED) + 14;
-                }
-            } else {
-                write(graphics, Words.say(pages.get(page).name.equals(NUMBERS) ? "honeydusk.screen.the_numbers" : "honeydusk.screen.the_games_own_options"), inner, barTop + 31, MUTED);
+        pose.translate(middleX, middleY);
+        pose.rotate(row.lift.speed * 0.0035f + row.squash.speed * 0.0012f);
+        pose.scale(size * (1.0f - flat * 0.6f), size * (1.0f + flat));
+        pose.translate(-middleX, -middleY);
+        if (!wobbly) {
+            if (row.lifted > 0.04f) {
+                // a glow in the page's colour gathers round the card under the pointer
+                for (int ring = 3; ring >= 2; ring--) soft(graphics, left - ring, y - ring, right + ring, plateBottom + 2 + ring, faded(tint, 0.12f * row.lifted * (4 - ring)));
             }
+            cardFace(graphics, row, left, right, y, tint, arrived, hovered);
             pose.popMatrix();
             return;
         }
-        float risen = Math.min(1.0f, shownFor / 0.15f);
-        pose.translate(0.0f, Math.round((1.0f - overshoot(shownFor / 0.22f)) * 8.0f));
-        int at2 = inner + (int) Math.ceil(Type.TITLE.draw(graphics, shownRow.name(), inner, barTop + 7, mix(WINDOW, TEXT, risen))) + 12;
-        if (shownRow.cost() != null) {
-            int color = shownRow.cost() == Cost.HIGH ? BAD : shownRow.cost() == Cost.MEDIUM ? WARN : shownRow.cost() == Cost.LOW ? GOOD : FAINT;
-            int drops = shownRow.cost() == Cost.HIGH ? 3 : shownRow.cost() == Cost.MEDIUM ? 2 : shownRow.cost() == Cost.LOW ? 1 : 0;
-            String cost = switch (shownRow.cost()) {
-                case NONE -> Words.say("honeydusk.screen.costs_nothing");
-                case LOW -> Words.say("honeydusk.screen.light");
-                case MEDIUM -> Words.say("honeydusk.screen.medium_cost");
-                case HIGH -> Words.say("honeydusk.screen.heavy");
-            };
-            for (int drop = 0; drop < 3; drop++) {
-                int x = at2 + drop * 8, shade = drop < drops ? color : 0xFF3A3A3A;
-                graphics.fill(x + 2, barTop + 9, x + 4, barTop + 11, shade);
-                pill(graphics, x, barTop + 11, x + 6, barTop + 18, shade);
-            }
-            at2 += 28 + write(graphics, cost, at2 + 28, barTop + 11, mix(WINDOW, MUTED, risen)) + 10;
+        // pulled, the whole card bends as a slab of jelly: it is cut across into bands, each carried by its own spring
+        // and slanted to meet the next, and a band drawn out grows thinner as one pressed together grows fatter
+        float tall = row.height;
+        for (int band = 0; band < BANDS; band++) {
+            float top = y + tall * band / BANDS, bottom = y + tall * (band + 1) / BANDS;
+            float fromX = row.jellyX[band].at, toX = row.jellyX[band + 1].at, fromY = row.jellyY[band].at, toY = row.jellyY[band + 1].at;
+            float slant = (toX - fromX) / (bottom - top), stretch = Math.max(0.2f, (bottom - top + toY - fromY) / (bottom - top));
+            float thin = (float) Math.min(1.25, 1.0 / Math.sqrt(stretch));
+            pose.pushMatrix();
+            pose.mul(new org.joml.Matrix3x2f(thin, 0.0f, slant, stretch, fromX - slant * top + middleX * (1.0f - thin), top + fromY - stretch * top));
+            // each band reaches a unit into its neighbours, so no seam opens where the clipping rounds
+            graphics.enableScissor(left - 80, (int) Math.floor(top) - 1, right + 80, (int) Math.ceil(bottom) + 1);
+            cardFace(graphics, row, left, right, y, tint, arrived, hovered);
+            graphics.disableScissor();
+            pose.popMatrix();
         }
-        String takes = restartNeeded ? Words.say("honeydusk.screen.restart_to_finish") : switch (shownRow.takes()) {
+        pose.popMatrix();
+    }
+
+    // the card itself: a plate in the page's pastel, its picture set in a darker frame, its name under it and its switch on a tag at the top
+    private void cardFace(GuiGraphicsExtractor graphics, Row row, int left, int right, int y, int tint, float arrived, boolean hovered) {
+        int pictureLeft = left + 3, pictureRight = right - 3, pictureTop = y + 3, pictureBottom = pictureTop + pictureTall, plateBottom = y + row.height - 2;
+        Plate.tinted(graphics, left, y, right, plateBottom, risen(mix(tint, KNOB, 0.2f * row.lifted), arrived), risen(darker(tint, 0.45f), arrived), 2);
+        graphics.fill(pictureLeft - 1, pictureTop - 1, pictureRight + 1, pictureBottom + 1, risen(darker(tint, 0.4f), arrived));
+        var shows = row.picture() == null ? null : picture(row.picture());
+        int shade = Math.round(255.0f * arrived), tall = pictureBottom - pictureTop;
+        if (shows != null) {
+            int fine = pictureScale.getOrDefault(row.picture(), 1);
+            graphics.blit(RenderPipelines.GUI_TEXTURED, shows, pictureLeft, pictureTop, 0.0f, 0.0f, pictureRight - pictureLeft, tall, PICTURE_WIDTH * fine, PICTURE_HEIGHT * fine,
+                    PICTURE_WIDTH * fine, PICTURE_HEIGHT * fine, 0xFF000000 | shade << 16 | shade << 8 | shade);
+        } else {
+            graphics.fillGradient(pictureLeft, pictureTop, pictureRight, pictureBottom, risen(darker(tint, 0.25f), arrived), risen(darker(tint, 0.5f), arrived));
+            var pose = graphics.pose();
+            pose.pushMatrix();
+            pose.translate((pictureLeft + pictureRight) / 2.0f, (pictureTop + pictureBottom) / 2.0f);
+            pose.scale(3.0f * zoom, 3.0f * zoom);
+            plain = true;
+            sign(graphics, drawingOf(page), -8, -8, faded(mix(tint, KNOB, 0.4f), arrived * (0.45f + 0.55f * row.slid)), hovered);
+            plain = false;
+            pose.popMatrix();
+        }
+        if (row.gleamed > 0.0f && row.gleamed < 0.5f) {
+            // a slanted band of light runs across the picture once
+            int run = Math.round((pictureRight - pictureLeft + tall) * row.gleamed / 0.5f) - tall / 2;
+            for (int step = 0; step < 8; step++) {
+                int from = Math.max(pictureLeft, pictureLeft + run + (7 - step) * tall / 16), to = Math.min(pictureRight, from + 14);
+                if (to > from) graphics.fill(from, pictureTop + tall * step / 8, to, pictureTop + tall * (step + 1) / 8, faded(0xFFFFFFFF, 0.22f * (1.0f - row.gleamed / 0.5f)));
+            }
+        }
+        // a switched-off picture sinks into the dark
+        float dimmed = 0.55f * (1.0f - Math.max(0.0f, Math.min(1.0f, row.slid))) * (1.0f - 0.6f * row.lifted);
+        if (dimmed > 0.01f) graphics.fill(pictureLeft, pictureTop, pictureRight, pictureBottom, faded(GROUND, dimmed * arrived));
+        graphics.fill(pictureLeft + 2, pictureTop, pictureRight - 2, pictureTop + 1, 0x38FFFFFF);
+        if (arrived > 0.6f) {
+            // the switch stands on a tag at the picture's corner, honey once it is on
+            String value = row.value();
+            float on = Math.max(0.0f, Math.min(1.0f, row.slid));
+            int tagRight = pictureRight - 3, tagLeft = tagRight - (value == null ? 30 : Math.max(24, written(value) + 10)), tagTop = pictureTop + 3;
+            int fill = value == null ? mix(mix(tint, KNOB, 0.35f), HONEY, on) : HONEY, lip = value == null ? mix(darker(tint, 0.45f), HONEY_LIP, on) : HONEY_LIP;
+            Plate.tinted(graphics, tagLeft, tagTop, tagRight, tagTop + 14, fill, lip, 1);
+            if (value == null) lever(graphics, tagLeft + 3, tagTop + 7, row.slid, row.sliding, hovered);
+            else write(graphics, value, (tagLeft + tagRight - written(value)) / 2, tagTop + 3, INK);
+            if (row.burst) {
+                row.burst = false;
+                burst(tagLeft + 21, tagTop + 7, tint);
+            }
+        }
+        int ink = risen(row.lit() ? INK : mix(INK, tint, 0.45f), arrived);
+        for (int line = 0; line < Math.min(captionLines(), row.lines.size()); line++) write(graphics, row.lines.get(line), pictureLeft + 1, pictureBottom + 4 + line * 10, ink);
+    }
+
+    // what the row under the pointer does, on a cream plate that comes up beside it after a moment
+    private void about(GuiGraphicsExtractor graphics, Row row, int tint, boolean pictured) {
+        float risen = Math.max(0.0f, Math.min(1.0f, (shownFor - 0.3f) / 0.15f));
+        if (risen <= 0.0f) return;
+        int listLeft = listLeft(), listTop = listTop(), listRight = listRight(), listBottom = listBottom();
+        int wide = Math.min(listRight - listLeft, Math.max(230, row.right - row.left)), room = wide - 14;
+        String cost = row.cost() == null ? null : switch (row.cost()) {
+            case NONE -> Words.say("honeydusk.screen.costs_nothing");
+            case LOW -> Words.say("honeydusk.screen.light");
+            case MEDIUM -> Words.say("honeydusk.screen.medium_cost");
+            case HIGH -> Words.say("honeydusk.screen.heavy");
+        };
+        String takes = restartNeeded ? Words.say("honeydusk.screen.restart_to_finish") : switch (row.takes()) {
             case NOTHING -> Words.say("honeydusk.screen.takes_effect_at_once");
             case LAND -> Words.say("honeydusk.screen.the_land_is_drawn_again_on");
             case SHADERS -> Words.say("honeydusk.screen.shaders_are_read_again_on_closing");
             case RESTART -> Words.say("honeydusk.screen.takes_a_restart_of_the_game");
         };
-        if (innerRight - written(takes) - 14 > at2) {
-            boolean grave = restartNeeded || shownRow.takes() == Takes.RESTART;
-            soft(graphics, innerRight - written(takes) - 14, barTop + 6, innerRight, barTop + 21, grave ? mix(WINDOW, WARN, 0.25f) : 0xFF2C2C2C);
-            write(graphics, takes, innerRight - written(takes) - 7, barTop + 10, grave ? WARN : MUTED);
+        int costWide = cost == null ? 0 : 28 + written(cost) + 10, takesWide = written(takes) + 14;
+        boolean apart = cost != null && costWide + takesWide > room;
+        String about = row.about().isEmpty() ? Words.say("honeydusk.screen.one_of_the_games_own_options") : row.about();
+        var told = Type.BODY.wrap(about, room);
+        String[] hints = pictured ? new String[] {"click", "pull"} : new String[0];
+        int hinted = 0;
+        for (String hint : hints) hinted += written(Words.say("honeydusk.hint." + hint + ".key")) + 16 + written(Words.say("honeydusk.hint." + hint)) + 12;
+        // the hints share a line where it holds them, else each has its own
+        boolean stacked = hinted - 12 > room;
+        int lines = Math.min(5, told.size()), tall = 7 + 14 + 16 * (apart ? 2 : 1) + 4 + lines * 10 + (hints.length == 0 ? 0 : stacked ? 34 : 18) + 4;
+        int rowTop = listTop + row.top - Math.round(scroll), rowBottom = rowTop + row.height;
+        int top = rowBottom + 4 + tall + 2 <= listBottom ? rowBottom + 4 : rowTop - 4 - tall - 2;
+        top = Math.max(listTop, Math.min(listBottom - tall - 2, top));
+        int left = Math.max(listLeft, Math.min(listRight - wide, listLeft + row.left));
+        var pose = graphics.pose();
+        pose.pushMatrix();
+        pose.translate(0.0f, Math.round((1.0f - overshoot(risen)) * 6.0f));
+        Plate.draw(graphics, left, top, left + wide, top + tall, faded(CREAM, risen), faded(KNOB, risen), faded(0xFFC8A88C, risen), 2);
+        int x = left + 7, line = top + 7, words = faded(INK, risen), soft = faded(0xFF6A5A78, risen);
+        Type.TITLE.draw(graphics, row.name(), x, line, words);
+        line += 16;
+        if (cost != null) {
+            int color = row.cost() == Cost.HIGH ? BAD : row.cost() == Cost.MEDIUM ? WARN : row.cost() == Cost.LOW ? GOOD : 0xFFB8A898;
+            int drops = row.cost() == Cost.HIGH ? 3 : row.cost() == Cost.MEDIUM ? 2 : row.cost() == Cost.LOW ? 1 : 0;
+            for (int drop = 0; drop < 3; drop++) {
+                int dropX = x + drop * 8, filled = faded(drop < drops ? color : 0xFFE2D2BE, risen);
+                graphics.fill(dropX + 2, line + 2, dropX + 4, line + 4, filled);
+                pill(graphics, dropX, line + 4, dropX + 6, line + 11, filled);
+            }
+            write(graphics, cost, x + 28, line + 3, soft);
+            if (apart) line += 16;
         }
-        String about = shownRow.about().isEmpty() ? Words.say("honeydusk.screen.one_of_the_games_own_options") : shownRow.about();
-        var told = Type.BODY.wrap(about, innerRight - inner);
-        for (int line = 0; line < Math.min(2, told.size()); line++) {
-            write(graphics, told.get(line), inner, barTop + 30 + line * 11, mix(WINDOW, BODY, risen));
+        boolean grave = restartNeeded || row.takes() == Takes.RESTART;
+        int takesLeft = apart || cost == null ? x : left + wide - 7 - takesWide;
+        Plate.tinted(graphics, takesLeft, line, takesLeft + takesWide, line + 13, faded(grave ? HONEY : mix(tint, KNOB, 0.45f), risen), faded(grave ? HONEY_LIP : darker(tint, 0.3f), risen), 1);
+        write(graphics, takes, takesLeft + 7, line + 3, words);
+        line += 20;
+        for (int each = 0; each < lines; each++) write(graphics, told.get(each), x, line + each * 10, words);
+        // what the hand can do with a card, each on the key that does it
+        int hintAt = x, hintTop = line + lines * 10 + 5;
+        for (String hint : hints) {
+            String cap = Words.say("honeydusk.hint." + hint + ".key"), does = Words.say("honeydusk.hint." + hint);
+            Plate.tinted(graphics, hintAt, hintTop, hintAt + written(cap) + 10, hintTop + 12, faded(mix(tint, KNOB, 0.45f), risen), faded(darker(tint, 0.3f), risen), 1);
+            write(graphics, cap, hintAt + 5, hintTop + 2, words);
+            hintAt += written(cap) + 16;
+            hintAt += write(graphics, does, hintAt, hintTop + 2, soft) + 12;
+            if (stacked) {
+                hintAt = x;
+                hintTop += 16;
+            }
         }
         pose.popMatrix();
     }
@@ -1703,7 +1715,7 @@ public final class SettingsScreen extends Screen {
         pulledMost = 0.0f;
         squelched = 0;
         grabButton = event.button();
-        row.heldAt = (float) Math.max(0.0, Math.min(1.0, (y - (listTop() + row.top - scroll + LABEL)) / (double) (PICTURE_HEIGHT * zoom)));
+        row.heldAt = (float) Math.max(0.0, Math.min(1.0, (y - (listTop() + row.top - scroll)) / (double) row.height));
         if (!pictured()) {
             row.click(x - (listLeft() + row.right - 6 - control), event.button());
             row.squash.speed -= 11.0f;

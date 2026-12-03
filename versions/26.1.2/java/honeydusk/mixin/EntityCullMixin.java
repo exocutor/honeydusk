@@ -35,7 +35,7 @@ abstract class EntityCullMixin {
     @Redirect(require = 1, method = "extractVisibleEntities", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/renderer/entity/EntityRenderDispatcher;shouldRender(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/client/renderer/culling/Frustum;DDD)Z"))
     private boolean honeydusk$inSight(EntityRenderDispatcher dispatcher, Entity entity, Frustum frustum, double x, double y, double z) {
-        if (!dispatcher.shouldRender(entity, frustum, x, y, z) || SeenSections.hides(entity)) return false;
+        if (SeenSections.hides(entity) || !dispatcher.shouldRender(entity, frustum, x, y, z)) return false;
         var player = Minecraft.getInstance().player;
         if (player != null && entity.hasIndirectPassenger(player)) return true;
         // a creature the game is about to leave out anyway keeps no pose

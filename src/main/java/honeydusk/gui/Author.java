@@ -27,7 +27,7 @@ public final class Author {
     private static float pokedLast;
 
     private static final int SAYINGS = 10;
-    private static final int PAPER = 0xFFF6EEDC, LINE = 0xFF1A1512, SHADE = 0xFFDCCFB6, HEADING = 0xFFD06A12, WORDS = 0xFF3A2E22;
+    private static final int PAPER = 0xFFF6EEDC, RIM = 0xFFFFFBF2, LIP = 0xFFB0906C, HEADING = 0xFFD06A12, WORDS = 0xFF3A2E22;
     private static int saying, blipped;
     private static float typed;
     private static boolean talking;
@@ -148,17 +148,11 @@ public final class Author {
         pose.rotate(Mth.sin(stood * 1.9f) * 0.012f);
         pose.scale(size, size);
         pose.translate(-middle, -(bottom + 5));
-        for (int pass = 0; pass < 2; pass++) {
-            // first the dark line round it, then the paper inside
-            int grow = pass == 0 ? 1 : 0, color = pass == 0 ? LINE : PAPER;
-            graphics.fill(noteLeft + 4 - grow, top - grow, noteRight - 4 + grow, bottom + grow, color);
-            graphics.fill(noteLeft + 2 - grow, top + 1 - grow, noteRight - 2 + grow, bottom - 1 + grow, color);
-            graphics.fill(noteLeft + 1 - grow, top + 2 - grow, noteRight - 1 + grow, bottom - 2 + grow, color);
-            graphics.fill(noteLeft - grow, top + 4 - grow, noteRight + grow, bottom - 4 + grow, color);
-            // its tail, down to the figure's head
-            for (int step = 0; step < 5; step++) graphics.fill(middle + 2 - grow + step, bottom + step, middle + 9 + grow - step, bottom + step + 1 + grow, color);
-        }
-        graphics.fill(noteLeft + 4, bottom - 2, noteRight - 4, bottom, SHADE);
+        // a cream plate, its tail running down to the figure's head
+        Plate.draw(graphics, noteLeft, top, noteRight, bottom, PAPER, RIM, LIP, 2);
+        for (int step = 0; step < 4; step++) graphics.fill(middle + 2 + step, bottom + step, middle + 9 - step, bottom + step + 1, PAPER);
+        graphics.fill(middle + 6, bottom + 4, middle + 7, bottom + 6, LIP);
+        graphics.fill(middle + 5, bottom + 4, middle + 6, bottom + 5, LIP);
         float left = typed;
         String shown = said[0].substring(0, (int) Math.min(said[0].length(), left));
         Type.BODY.draw(graphics, shown, noteLeft + 7, top + 6, HEADING);

@@ -53,3 +53,4 @@ s/ExecuteInfo(pool\.buffer, null, indices\.type(), 0, 0, pool\.end \/ 4 \* 6, Pr
 s/SpriteGetter;I)V"))/SpriteGetter;ILnet\/minecraft\/client\/renderer\/feature\/ModelFeatureRenderer$CrumblingOverlay;)V"))/
 /method = "executeSolid"/,/^    }$/d
 s/method = "setupDraw"/method = "trySetup"/
+s/\bpose\.rotate(Axis\.\([XYZ]P\), \(.*\));$/pose.mulPose(Axis.\1.rotation(\2));/

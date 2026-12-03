@@ -24,6 +24,21 @@ does. F8 turns all of them off at once when you only want frames.
 > The builds for 26.1 and 26.2 are backports with the same features. The
 > backporting and some of the art were done by AI, so if something is broken there, please open an issue.
 
+<p align="center"><img src="docs/art/head-new.png" width="760" alt="What's new in 1.1"></p>
+
+- **A new settings screen.** Pastel plates on a dark ground. Every page has its own colour, each group of effects
+  stands under a honey heading, and what a card does comes up beside it when you point at it.
+- **Flowing cape.** A cape hangs in strips that follow one another. It bends as you run, ripples in the wind of it
+  and swings after you when you stop.
+- **Things at rest.** A dropped thing stops turning when it lands. A flat one tips over onto its face, a block stands
+  on its base.
+- **Sway.** A slider on the Tuning page for how far grass, flowers and leaves move in the wind, from still to three
+  times as far.
+- **Keys you can see.** When F8 or Cat's eyes (G) flips a switch, a small plate drops in at the top of the screen and
+  the switch flips on it.
+
+<p align="center"><img src="docs/art/divider.png" width="640" alt=""></p>
+
 <p align="center"><img src="docs/art/head-fast.png" width="760" alt="How fast"></p>
 
 The more there is to draw, the further ahead of Sodium Honeydusk gets.
@@ -99,8 +114,8 @@ the right mouse button does the same for a single slider.
 
 <p align="center"><img src="docs/art/head-install.png" width="760" alt="Installing"></p>
 
-1. Take the jar for your version of the game from the releases. `honeydusk-1.0.0.jar` is for 26.3, the others name
-   their version, as in `honeydusk-1.0.0+mc26.2.jar`.
+1. Take the jar for your version of the game from the releases. `honeydusk-1.1.0.jar` is for 26.3, the others name
+   their version, as in `honeydusk-1.1.0+mc26.2.jar`.
 2. Drop it into `mods`. Every build runs on Fabric and on NeoForge.
 3. Open Options → Video Settings. That is Honeydusk's screen now, and the game's own options are on its first two
    pages.

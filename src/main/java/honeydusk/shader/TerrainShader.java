@@ -22,6 +22,7 @@ public final class TerrainShader {
     private static final String PLAIN = "vertexColor = Color;";
     private static final String MOTION = """
 
+            float honeyduskWind = @WIND@;
             float honeyduskMark = (1.0 - Color.a) * 12.75;
             int honeyduskKind = int(honeyduskMark + 0.5);
             bool honeyduskMoves = honeyduskKind >= 1 && honeyduskKind <= 3 && abs(honeyduskMark - float(honeyduskKind)) < 0.05;
@@ -30,12 +31,12 @@ public final class TerrainShader {
             if (honeyduskMoves && honeyduskNear > 0.0) {
                 vec3 honeyduskPlace = Position;
                 if (honeyduskKind == 2) {
-                    pos.x += sin(GameTime * 6785.84 + honeyduskPlace.x * 0.7853982 + honeyduskPlace.z * 0.3926991) * 0.07 * honeyduskNear;
-                    pos.z += cos(GameTime * 5277.88 + honeyduskPlace.z * 0.7853982 + honeyduskPlace.y * 0.3926991) * 0.05 * honeyduskNear;
+                    pos.x += sin(GameTime * 6785.84 + honeyduskPlace.x * 0.7853982 + honeyduskPlace.z * 0.3926991) * 0.07 * honeyduskWind * honeyduskNear;
+                    pos.z += cos(GameTime * 5277.88 + honeyduskPlace.z * 0.7853982 + honeyduskPlace.y * 0.3926991) * 0.05 * honeyduskWind * honeyduskNear;
                 } else if (honeyduskKind == 1) {
-                    pos.x += sin(GameTime * 4523.89 + (honeyduskPlace.x + honeyduskPlace.z + honeyduskPlace.y) * 0.3926991) * 0.035 * honeyduskNear;
-                    pos.y += sin(GameTime * 3769.91 + (honeyduskPlace.y + honeyduskPlace.x) * 0.3926991) * 0.018 * honeyduskNear;
-                    pos.z += cos(GameTime * 3392.92 + (honeyduskPlace.z + honeyduskPlace.y) * 0.3926991) * 0.035 * honeyduskNear;
+                    pos.x += sin(GameTime * 4523.89 + (honeyduskPlace.x + honeyduskPlace.z + honeyduskPlace.y) * 0.3926991) * 0.035 * honeyduskWind * honeyduskNear;
+                    pos.y += sin(GameTime * 3769.91 + (honeyduskPlace.y + honeyduskPlace.x) * 0.3926991) * 0.018 * honeyduskWind * honeyduskNear;
+                    pos.z += cos(GameTime * 3392.92 + (honeyduskPlace.z + honeyduskPlace.y) * 0.3926991) * 0.035 * honeyduskWind * honeyduskNear;
                 } else {
                     pos.y += (sin(GameTime * 3769.91 + honeyduskPlace.x * 0.7853982 + honeyduskPlace.z * 0.3926991)
                             + cos(GameTime * 3015.93 + honeyduskPlace.z * 0.7853982 - honeyduskPlace.x * 0.3926991)) * 0.035 * honeyduskNear - 0.03;
@@ -84,7 +85,7 @@ public final class TerrainShader {
         Honeydusk.LOG.info("Terrain shader {}: wind and waves", shader);
         String moved = lit.replaceFirst("vertexColor = vec4(Color.rgb, honeyduskMoves ? 1.0 : Color.a) * $1(Sampler2, UV2);")
                 .replace(PLAIN, "vertexColor = vec4(Color.rgb, honeyduskMoves ? 1.0 : Color.a);")
-                .replace(place, place + MOTION);
+                .replace(place, place + MOTION.replace("@WIND@", String.format(Locale.ROOT, "%.3f", HoneyduskOptions.windStrength())));
         return source.contains("GameTime") || source.contains("globals.glsl") ? moved : moved.replace("void main() {", CLOCK + "void main() {");
     }
 }

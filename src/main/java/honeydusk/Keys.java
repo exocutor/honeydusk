@@ -4,7 +4,6 @@ import com.mojang.blaze3d.platform.InputConstants;
 import honeydusk.visuals.Zoom;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
-import net.minecraft.network.chat.Component;
 
 public final class Keys {
     // Honeydusk's own heading in the controls screen
@@ -35,7 +34,7 @@ public final class Keys {
             boolean lit = !HoneyduskOptions.get("cat-eyes");
             HoneyduskOptions.set("cat-eyes", lit);
             HoneyduskOptions.save();
-            tell(game, lit ? "honeydusk.cat_eyes.on" : "honeydusk.cat_eyes.off");
+            honeydusk.gui.Notice.show(Words.say("key.honeydusk.cat_eyes"), lit);
         }
         boolean pressed = false;
         while (shaders.consumeClick()) pressed = !pressed;
@@ -46,12 +45,6 @@ public final class Keys {
         HoneyduskOptions.save();
         // what the visuals put into the land's meshes goes in or out as the land is meshed again
         game.levelExtractor.allChanged();
-        tell(game, on ? "honeydusk.visuals.on" : "honeydusk.visuals.off");
-    }
-
-    private static void tell(Minecraft game, String words) {
-        var player = game.player;
-        Component text = Component.literal(Words.say(words));
-        player.sendOverlayMessage(text);
+        honeydusk.gui.Notice.show(Words.say("honeydusk.screen.visuals"), on);
     }
 }

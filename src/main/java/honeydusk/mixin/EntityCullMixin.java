@@ -27,7 +27,8 @@ abstract class EntityCullMixin {
     @Redirect(require = 1, method = "isEntityVisible", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/renderer/entity/EntityRenderDispatcher;shouldRender(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/client/renderer/culling/Frustum;DDDF)Z"))
     private boolean honeydusk$inSight(EntityRenderDispatcher dispatcher, Entity entity, Frustum frustum, double x, double y, double z, float partialTicks) {
-        return dispatcher.shouldRender(entity, frustum, x, y, z, partialTicks) && !SeenSections.hides(entity);
+        // the few section lookups come first, so a creature hidden in the ground skips the frustum and its culling box
+        return !SeenSections.hides(entity) && dispatcher.shouldRender(entity, frustum, x, y, z, partialTicks);
     }
 
     @Redirect(require = 1, method = "extractVisibleBlockEntities*", at = @At(value = "INVOKE",
