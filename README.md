@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/exocutor/honeydusk/releases">Download</a> · <a href="#install">Install</a> · <a href="README.ru.md">Русский</a>
+  <a href="https://github.com/exocutor/honeydusk/releases">Download</a> · <a href="#install">Install</a>
 </p>
 
 Drop in one mod and the world looks different: clouds in layers, a real night sky, shadows from the sun, rain in gusts,
