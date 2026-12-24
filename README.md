@@ -8,6 +8,8 @@
   <a href="https://github.com/exocutor/honeydusk/releases">Download</a> · <a href="#install">Install</a>
 </p>
 
+<p align="center"><a href="https://youtu.be/HzcXd_G2Jro"><img src="docs/trailer.jpg" width="1000" alt="Watch the trailer of Honeydusk 1.2 on YouTube"></a></p>
+
 Drop in one mod and the world looks different: clouds in layers, a real night sky, shadows from the sun, rain in gusts,
 leaves on the wind. And you still get more frames than the game without mods.
 
