@@ -41,7 +41,12 @@ public final class ItemPlay {
 
     public static boolean on() { return HoneyduskOptions.itemPlay(); }
 
-    public static void slot(Object owner, Matrix3x2fStack pose, Slot slot, boolean hovered) {
+    public static void forget() {
+        SLOTS.clear();
+        screen = null;
+    }
+
+    public static void slot(Object owner, Matrix3x2fStack pose, Slot slot, int x, int y, boolean hovered) {
         if (!on()) return;
         long now = Util.getMillis();
         if (owner != screen) {
@@ -74,7 +79,7 @@ public final class ItemPlay {
         held.seen = now;
         held.lift += ((hovered && item != null ? 1.0f : 0.0f) - held.lift) * (1.0f - (float) Math.exp(-step * 18.0f));
         if (item == null) return;
-        float middleX = slot.x + 8.0f, bottom = slot.y + 16.0f;
+        float middleX = x + 8.0f, bottom = y + 16.0f;
         float since = (now - held.landed) / 1000.0f;
         if (held.landed != 0L && held.landed != hushed && now > held.landed && since < WOBBLE) {
             float wave = (float) (Math.exp(-since * 9.0f) * Math.cos(since * 28.0f)) * SQUASH;
@@ -82,7 +87,7 @@ public final class ItemPlay {
         }
         if (held.lift > 0.005f) {
             float grown = 1.0f + LIFT_SCALE * held.lift;
-            pose.translate(middleX, slot.y + 8.0f - LIFT_RISE * held.lift).scale(grown, grown).translate(-middleX, -(slot.y + 8.0f));
+            pose.translate(middleX, y + 8.0f - LIFT_RISE * held.lift).scale(grown, grown).translate(-middleX, -(y + 8.0f));
         }
     }
 

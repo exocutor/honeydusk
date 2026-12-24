@@ -8,6 +8,7 @@
 # files that take the place of the main ones, `base` names another version folder to apply first, and `fabric-range`
 # and `neoforge-range` hold the game versions the build runs on. A version without `fabric-range` is built for
 # NeoForge alone, and `java-release` names the Java release of a version that does not run on Java 25.
+# The part that runs shader packs is built for the games listed in src/packs/games, PACKS=0 leaves it out.
 set -euo pipefail
 cd "$(dirname "$0")"
 version=$(grep -m1 '"version"' src/main/resources/fabric.mod.json | sed 's/.*: *"\(.*\)".*/\1/')
@@ -53,5 +54,8 @@ for mixin in $(grep -o '^ *"[A-Z][A-Za-z]*",\?$' "$work/classes/honeydusk.mixins
     [ -f "$work/classes/honeydusk/mixin/$mixin.class" ] || sed -i "/\"$mixin\"/d" "$work/classes/honeydusk.mixins.json"
 done
 sed -i -z 's/,\(\s*\]\)/\1/' "$work/classes/honeydusk.mixins.json"
+if [ "${PACKS:-1}" = 1 ] && grep -qx "${game:-main}" src/packs/games 2>/dev/null; then
+    . tools/packs/build.sh
+fi
 "$JAVA_HOME/bin/jar" --create --file "$jar" -C "$work/classes" .
 echo "BUILT $jar"

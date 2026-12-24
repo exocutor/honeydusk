@@ -19,7 +19,7 @@ abstract class WaterFogEnvironmentMixin {
     private void honeydusk$color(ClientLevel level, Camera camera, int renderDistance, float partialTick,
                                CallbackInfoReturnable<Vector3fc> color) {
         var plain = color.getReturnValue();
-        var mixed = WaterAir.color(plain);
+        var mixed = WaterAir.color(plain, partialTick);
         if (mixed != plain) color.setReturnValue(mixed);
     }
 

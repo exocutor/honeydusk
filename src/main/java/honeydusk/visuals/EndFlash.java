@@ -1,28 +1,34 @@
 package honeydusk.visuals;
 
-import java.lang.reflect.Method;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.level.Level;
 
 public final class EndFlash {
-    private static Method state, intensity;
-    private static boolean none;
+    // a flash asked for by command: when, and how long it burns, in ticks
+    private static final double ASKED_LIFE = 170.0;
+    private static double asked = -1.0e12;
 
     private EndFlash() {}
 
     public static float intensity() {
         var game = Minecraft.getInstance();
         var level = game.level;
-        if (none || level == null || level.dimension() != Level.END) return 0.0f;
-        try {
-            if (state == null) state = level.getClass().getMethod("endFlashState");
-            Object flashes = state.invoke(level);
-            if (flashes == null) return 0.0f;
-            if (intensity == null) intensity = flashes.getClass().getMethod("getIntensity", float.class);
-            return Math.max(0.0f, Math.min(1.0f, (Float) intensity.invoke(flashes, game.getDeltaTracker().getGameTimeDeltaPartialTick(false))));
-        } catch (ReflectiveOperationException absent) {
-            none = true;
-            return 0.0f;
-        }
+        if (level == null || level.dimension() != Level.END) return 0.0f;
+        float partial = game.getDeltaTracker().getGameTimeDeltaPartialTick(false);
+        double age = (level.getGameTime() + partial - asked) / ASKED_LIFE;
+        if (age >= 0.0 && age < 1.0) return swell((float) Math.sin(age * Math.PI));
+        var flashes = level.endFlashState();
+        return flashes == null ? 0.0f : swell(Math.clamp(flashes.getIntensity(partial), 0.0f, 1.0f));
+    }
+
+    // it comes and goes softly
+    private static float swell(float light) { return light * light; }
+
+    public static boolean asked(Level level) { return level.getGameTime() - asked < ASKED_LIFE; }
+
+    // burns in the part of the sky the viewer looks at
+    public static void test(Level level, float yawDegrees, float pitchDegrees) {
+        asked = level.getGameTime();
+        EndSky.flare(Math.clamp(pitchDegrees, -60.0f, 0.0f), yawDegrees);
     }
 }

@@ -21,7 +21,7 @@ public final class CloudLayers {
 
     private CloudLayers() {}
 
-    public static Spec[] upper() { return SHOWN[HoneyduskOptions.cloudCount() - 1]; }
+    public static Spec[] upper() { return SHOWN[honeydusk.budget.Steady.clouds() < 0.01f ? 0 : HoneyduskOptions.cloudCount() - 1]; }
 
     private static double even(double world) { return DRIFT.at(world, net.minecraft.client.Minecraft.getInstance().isPaused()); }
 

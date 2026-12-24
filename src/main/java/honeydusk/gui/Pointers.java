@@ -12,8 +12,6 @@ import net.minecraft.util.Util;
 
 public final class Pointers {
     public static final int RETRO = 1, PAW = 2;
-    // each drawn pixel takes this many of the screen's
-    private static final int GROWN = 2;
     private static final int SIDE = 16;
     // the trail: how many ghosts follow the pointer, how far apart they are left in pixels of the screen, and how long one lasts, in milliseconds
     private static final int GHOSTS = 28;
@@ -133,24 +131,26 @@ public final class Pointers {
         String kind = String.valueOf(asked);
         int style = HoneyduskOptions.pointerStyle();
         if (!kind.equals("default") && !kind.equals("arrow") && !kind.equals("pointing_hand") && !(kind.equals("ibeam") && style == RETRO)) return asked;
-        String key = style + ":" + kind;
+        int grown = HoneyduskOptions.pointerSize();
+        String key = style + ":" + kind + ":" + grown;
         CursorType made = MADE.get(key);
         if (made == null && !MADE.containsKey(key)) {
-            made = make(shape(style, kind), "honeydusk_" + style + "_" + kind);
+            made = make(shape(style, kind), "honeydusk_" + style + "_" + kind + "_" + grown, grown);
             MADE.put(key, made);
         }
         return made == null ? asked : made;
     }
 
-    private static CursorType make(Shape shape, String name) {
-        int wide = SIDE * GROWN;
+    // each drawn pixel takes so many of the screen's
+    private static CursorType make(Shape shape, String name, int grown) {
+        int wide = SIDE * grown;
         int[] pixels = new int[wide * wide];
         for (int y = 0; y < wide; y++) {
-            String row = shape.rows[y / GROWN];
-            for (int x = 0; x < wide; x++) pixels[y * wide + x] = INK.getOrDefault(row.charAt(x / GROWN), 0);
+            String row = shape.rows[y / grown];
+            for (int x = 0; x < wide; x++) pixels[y * wide + x] = INK.getOrDefault(row.charAt(x / grown), 0);
         }
         try {
-            long handle = PointerHandle.make(pixels, wide, shape.hotX * GROWN, shape.hotY * GROWN);
+            long handle = PointerHandle.make(pixels, wide, shape.hotX * grown, shape.hotY * grown);
             return handle == 0L ? null : CursorTypeInvoker.honeydusk$make(name, handle);
         } catch (RuntimeException | LinkageError failed) {
             Honeydusk.LOG.warn("Honeydusk could not make the pointer {}: {}", name, failed.toString());
@@ -165,7 +165,7 @@ public final class Pointers {
         if (game.mouseHandler.isMouseGrabbed()) return;
         var window = game.getWindow();
         float scale = window.getGuiScaledWidth() / (float) Math.max(1, window.getScreenWidth());
-        float x = (float) game.mouseHandler.xpos() * scale, y = (float) game.mouseHandler.ypos() * scale;
+        float x = (float) game.mouseHandler.getScaledXPos(window), y = (float) game.mouseHandler.getScaledYPos(window);
         long now = Util.getMillis();
         // a ghost is left for every stretch of the way the pointer has gone, so the trail has no gaps however fast it moves
         float apart = APART * scale, gone = (float) Math.hypot(x - lastX, y - lastY);
@@ -186,17 +186,17 @@ public final class Pointers {
         }
         Shape shape = shape(HoneyduskOptions.pointerStyle(), "arrow");
         // a pixel of the pointer on the screen, in the units the screen is drawn in
-        float pixel = GROWN * scale;
+        float pixel = HoneyduskOptions.pointerSize() * scale, lasts = LASTS * HoneyduskOptions.trailLength();
         boolean begun = false;
         for (int at = 0; at < GHOSTS; at++) {
             long age = now - GHOST_AT[at];
-            if (GHOST_AT[at] == 0L || age >= LASTS) continue;
+            if (GHOST_AT[at] == 0L || age >= lasts) continue;
             if (!begun) {
                 begun = true;
                 graphics.nextStratum();
             }
             // an older ghost is fainter and smaller, shrinking toward the point the pointer points with
-            float young = 1.0f - age / (float) LASTS;
+            float young = 1.0f - age / lasts;
             int alpha = (int) (80 * young * young);
             float size = pixel * (0.55f + 0.45f * young);
             var pose = graphics.pose();

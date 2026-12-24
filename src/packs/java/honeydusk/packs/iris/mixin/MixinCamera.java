@@ -1,0 +1,30 @@
+package honeydusk.packs.iris.mixin;
+
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import honeydusk.packs.iris.Iris;
+import honeydusk.packs.iris.pipeline.WorldRenderingPipeline;
+import honeydusk.packs.iris.shadows.frustum.fallback.NonCullingFrustum;
+import net.minecraft.client.Camera;
+import net.minecraft.client.renderer.culling.Frustum;
+import org.joml.Matrix4f;
+import org.joml.Matrix4fc;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+
+@Mixin(Camera.class)
+public class MixinCamera {
+	@WrapOperation(method = "createCullFrustum", at = @At(value = "NEW", target = "Lnet/minecraft/client/renderer/culling/Frustum;"))
+	private Frustum iris$disableFrustum(Matrix4fc modelViewMatrix, Matrix4f projectionMatrixForCulling, Operation<Frustum> original) {
+		Frustum frustum;
+
+		if (Iris.getPipelineManager().getPipeline().map(WorldRenderingPipeline::shouldDisableFrustumCulling).orElse(false)) {
+			frustum = new NonCullingFrustum(modelViewMatrix, projectionMatrixForCulling);
+		} else {
+			frustum = original.call(modelViewMatrix, projectionMatrixForCulling);
+		}
+
+		return frustum;
+	}
+
+}

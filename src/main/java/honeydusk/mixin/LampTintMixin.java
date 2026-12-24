@@ -11,8 +11,8 @@ import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.ModifyVariable;
+import org.spongepowered.asm.mixin.injection.Redirect;
 import honeydusk.light.CornerShade;
 import honeydusk.light.LampTints;
 
@@ -20,16 +20,17 @@ import honeydusk.light.LampTints;
 abstract class LampTintMixin {
     @Shadow @Final private QuadInstance quadInstance;
 
-    @Inject(require = 1, method = "putQuadWithTint", at = @At(value = "INVOKE",
-            target = "Lnet/minecraft/client/renderer/block/BlockQuadOutput;put(FFFLnet/minecraft/client/resources/model/geometry/BakedQuad;Lcom/mojang/blaze3d/vertex/QuadInstance;)V"))
-    private void honeydusk$lamps(BlockQuadOutput output, float x, float y, float z, BlockAndTintGetter level, BlockState state, BlockPos pos, BakedQuad quad,
-                               CallbackInfo info) {
-        LampTints.tint(pos, quad, quadInstance);
+    @ModifyVariable(require = 1, method = "putQuadWithTint", at = @At("HEAD"), argsOnly = true)
+    private BakedQuad honeydusk$creases(BakedQuad quad) {
+        if (CornerShade.on()) CornerShade.deepen(quadInstance);
+        return quad;
     }
 
-    @Inject(require = 1, method = "putQuadWithTint", at = @At("HEAD"))
-    private void honeydusk$creases(BlockQuadOutput output, float x, float y, float z, BlockAndTintGetter level, BlockState state, BlockPos pos, BakedQuad quad,
-                                 CallbackInfo info) {
-        if (CornerShade.on()) CornerShade.deepen(quadInstance);
+    @Redirect(require = 1, method = "putQuadWithTint", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/renderer/block/BlockQuadOutput;put(FFFLnet/minecraft/client/resources/model/geometry/BakedQuad;Lcom/mojang/blaze3d/vertex/QuadInstance;)V"))
+    private void honeydusk$lamps(BlockQuadOutput output, float x, float y, float z, BakedQuad quad, QuadInstance face, BlockQuadOutput same, float sameX, float sameY,
+                               float sameZ, BlockAndTintGetter level, BlockState state, BlockPos pos) {
+        LampTints.tint(pos, quad, face);
+        output.put(x, y, z, quad, face);
     }
 }

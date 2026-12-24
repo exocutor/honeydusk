@@ -2,8 +2,8 @@ package honeydusk.visuals;
 
 import com.mojang.blaze3d.platform.NativeImage;
 import honeydusk.HoneyduskOptions;
+import honeydusk.render.Picture;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.Identifier;
 
 public final class CloudShadows {
@@ -15,7 +15,7 @@ public final class CloudShadows {
     // how much of the sunlight a cloud takes away under a high sun
     private static final float STRENGTH = 0.34f;
 
-    private static DynamicTexture map;
+    private static Picture map;
     private static boolean replaced;
     private static volatile boolean stale;
     private static int width = 256, height = 256;
@@ -58,14 +58,12 @@ public final class CloudShadows {
         }
         image.close();
         // a chain built earlier holds the texture itself, so a map of the same size is written into it
-        if (map != null && map.getPixels() != null && map.getPixels().getWidth() == width && map.getPixels().getHeight() == height) {
-            map.setPixels(packed);
-            map.upload();
-            return;
+        if (map == null || map.width != width || map.height != height) {
+            map = Picture.blank("Honeydusk cloud map", TEXTURE, width, height, false);
+            replaced = true;
         }
-        map = new DynamicTexture(() -> "Honeydusk cloud map", packed);
-        replaced = true;
-        Minecraft.getInstance().getTextureManager().register(TEXTURE, map);
+        map.write(packed);
+        packed.close();
     }
 
     private static int cloud(NativeImage map, int x, int y) { return (map.getPixel(x, y) >>> 24) < 10 ? 0 : 255; }

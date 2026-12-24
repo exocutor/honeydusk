@@ -19,6 +19,7 @@ abstract class AtmosphericFogEnvironmentMixin {
     private void honeydusk$color(ClientLevel level, Camera camera, int renderDistance, float partialTick,
                                CallbackInfoReturnable<Vector3fc> color) {
         var plain = color.getReturnValue();
+        Atmosphere.frame(partialTick);
         var mixed = Atmosphere.fog(plain);
         if (mixed != plain) color.setReturnValue(mixed);
     }
@@ -26,10 +27,7 @@ abstract class AtmosphericFogEnvironmentMixin {
     @Inject(method = "setupFog", at = @At("RETURN"))
     private void honeydusk$reach(FogData fog, Camera camera, ClientLevel level, float renderDistance, DeltaTracker delta,
                                CallbackInfo info) {
-        float reach = Atmosphere.fogReach(level);
-        if (reach >= 0.995f) return;
-        float end = renderDistance * reach;
-        fog.environmentalEnd = Math.min(fog.environmentalEnd, end);
-        fog.environmentalStart = Math.min(fog.environmentalStart, end * 0.25f);
+        fog.environmentalStart = Atmosphere.hazeStart(renderDistance, fog.environmentalStart, fog.environmentalEnd);
+        fog.environmentalEnd = Atmosphere.hazeEnd(renderDistance, fog.environmentalEnd);
     }
 }

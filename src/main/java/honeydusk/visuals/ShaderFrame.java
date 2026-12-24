@@ -16,9 +16,11 @@ import honeydusk.light.PostLights;
 
 final class ShaderFrame {
     // four-float slots of the frame's uniform block, see frame.glsl for what each holds
-    static final int SLOTS = 22 + PostLights.MAX * 2;
+    static final int SLOTS = 27 + PostLights.MAX * 2;
     // glows fade out over this many blocks past the frame's glow distance
     private static final float FADE_RANGE = 12.0f;
+    // the fast look brightens a little, which makes up for the vibrance the full one gives
+    private static final float LIFT = 1.04f;
 
     private boolean bloom, shafts, grade, ao, heat, dof, antialias;
     private final Matrix4f view = new Matrix4f();
@@ -92,7 +94,7 @@ final class ShaderFrame {
         float fogEnd = FrameCamera.fogEnd > 1.0f ? FrameCamera.fogEnd : honeydusk.render.FogReach.closing();
         fogFar = fogEnd > 1.0f && fogEnd < 100000.0f ? fogEnd : game.options.getEffectiveRenderDistance() * 16.0f;
         // where the fog's start is not known it is taken to gather over the far half of its reach
-        fogNear = FrameCamera.fogEnd > 1.0f ? Mth.clamp(FrameCamera.fogStart, 0.0f, fogFar - 1.0f) : fogFar * 0.5f;
+        fogNear = FrameCamera.fogEnd > 1.0f ? Math.clamp(FrameCamera.fogStart, 0.0f, fogFar - 1.0f) : fogFar * 0.5f;
 
         var pos = FrameCamera.pos;
         camPos[0] = (float) (pos.x - Math.floor(pos.x / 256.0) * 256.0);
@@ -108,17 +110,21 @@ final class ShaderFrame {
         var sky = state.skyRenderState;
         if (sky.skyColor != null) set(skyColor, sky.skyColor.x(), sky.skyColor.y(), sky.skyColor.z());
 
+        boolean under = medium == 1;
         medium = FrameCamera.medium == FogType.WATER ? 1 : FrameCamera.medium == FogType.LAVA ? 2 : 0;
-        float daylight = Mth.clamp(Mth.cos(sky.sunAngle) * 2.0f + 0.5f, 0.0f, 1.0f);
-        clarity = 0.0f;
+        float daylight = Math.clamp(Mth.cos(sky.sunAngle) * 2.0f + 0.5f, 0.0f, 1.0f);
+        if (medium != 1) clarity = 0.0f;
         if (medium == 1) {
             int above = 0;
             var probe = new BlockPos.MutableBlockPos();
             while (above < 32 && level.getFluidState(probe.set(eye.getX(), eye.getY() + above + 1, eye.getZ())).is(FluidTags.WATER)) above++;
-            depthBelow = above + 0.5f;
+            // the depth is counted in blocks and the light in steps, so both are followed smoothly once the eye is under
+            float follow = under ? ease : 1.0f;
+            depthBelow += (above + 0.5f - depthBelow) * follow;
             // only water open to the sky is lit from above: a flooded cave stays dim
             float open = level.getBrightness(LightLayer.SKY, eye) / 15.0f;
-            clarity = hasSky && HoneyduskOptions.underwater() ? daylight * open * (1.0f - rain * 0.5f) * Math.max(0.0f, 1.0f - depthBelow / 32.0f) : 0.0f;
+            float lit = hasSky && HoneyduskOptions.underwater() ? daylight * open * (1.0f - rain * 0.5f) * Math.max(0.0f, 1.0f - depthBelow / 32.0f) : 0.0f;
+            clarity += (lit - clarity) * follow;
             set(mediumColor, 1.02f, 1.03f, 0.94f);
             set(mediumDeep, fogColor[0] * 1.1f, fogColor[1] * 1.1f, fogColor[2] * 1.1f);
         } else if (medium == 2) {
@@ -247,7 +253,7 @@ final class ShaderFrame {
         // the sun stands at +Y at noon and turns about the east-west axis
         float across = -Mth.sin(sunAngle);
         float up = Mth.cos(sunAngle);
-        float daylight = Mth.clamp(up * 2.0f + 0.5f, 0.0f, 1.0f);
+        float daylight = Math.clamp(up * 2.0f + 0.5f, 0.0f, 1.0f);
         boolean sun = up > -0.05f;
         float shown, red, green, blue, shaft;
         if (sun) {
@@ -335,13 +341,32 @@ final class ShaderFrame {
         block.putVec4(lampStrength * HoneyduskOptions.lampStrength(), glowDistance, FADE_RANGE, flag(HoneyduskOptions.breathingLight()));
         block.putVec4(cloudPlace[0], cloudPlace[1], cloudPlace[2], cloudPlace[3]);
         block.putVec4(cloudSize[0], cloudSize[1], fogNear, HoneyduskOptions.creaseStrength());
-        PostLights.write(block);
+        float across = 1.0f / projection.m00(), up = 1.0f / projection.m11();
+        block.putVec4(-view.m00() * across - view.m01() * up - view.m02(), -view.m10() * across - view.m11() * up - view.m12(),
+                -view.m20() * across - view.m21() * up - view.m22(), 1.0f / (fogFar * 0.55f));
+        block.putVec4(view.m00() * across * 2.0f, view.m10() * across * 2.0f, view.m20() * across * 2.0f, 0.0f);
+        block.putVec4(view.m01() * up * 2.0f, view.m11() * up * 2.0f, view.m21() * up * 2.0f, 0.0f);
+        writeTone(block);
+        PostLights.write(block, time);
+    }
+
+    private void writeTone(Std140Builder block) {
+        if (!grade) {
+            block.putVec4(LIFT, LIFT, LIFT, 0.0f);
+            block.putVec4(0.0f, 0.0f, 0.0f, 0.0f);
+            return;
+        }
+        block.putVec4(LIFT * (shadowTint[0] + highTint[0]) * 0.5f, LIFT * (shadowTint[1] + highTint[1]) * 0.5f, LIFT * (shadowTint[2] + highTint[2]) * 0.5f,
+                vignette * HoneyduskOptions.vignetteStrength());
+        float luma = Math.max(0.05f, gradeColor[0] * 0.2126f + gradeColor[1] * 0.7152f + gradeColor[2] * 0.0722f);
+        float lean = Math.min(1.0f, gradeStrength * HoneyduskOptions.gradeStrength()) * 0.6f;
+        block.putVec4((gradeColor[0] / luma - 1.0f) * lean, (gradeColor[1] / luma - 1.0f) * lean, (gradeColor[2] / luma - 1.0f) * lean, 0.0f);
     }
 
     private static float flag(boolean on) { return on ? 1.0f : 0.0f; }
 
     private static float smoothstep(float low, float high, float value) {
-        float share = Mth.clamp((value - low) / (high - low), 0.0f, 1.0f);
+        float share = Math.clamp((value - low) / (high - low), 0.0f, 1.0f);
         return share * share * (3.0f - 2.0f * share);
     }
 

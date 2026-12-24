@@ -18,6 +18,8 @@ import org.joml.Quaternionf;
 public final class FlowingCape {
     // one strip to each row of the cape's picture
     private static final int STRIPS = 16;
+    // how tall a strip is where another follows: it reaches under that one, so a bend shows no gap
+    private static final float REACH = 1.1f;
     private static final float DEGREE = (float) (Math.PI / 180.0);
     // how hard a strip is drawn into the line of the one above it, how fast its swing dies, how much a lower strip sags towards hanging
     private static final float STIFF = 260.0f, DAMP = 17.0f, SAG = 30.0f;
@@ -68,10 +70,10 @@ public final class FlowingCape {
         MeshDefinition mesh = PlayerModel.createMesh(CubeDeformation.NONE, false);
         PartDefinition root = mesh.getRoot().clearRecursively();
         // each strip turns about the middle of its thickness, so a bend opens no gap on either face
-        PartDefinition part = root.getChild("body").addOrReplaceChild("cape", CubeListBuilder.create().texOffs(0, 0).addBox(-5.0f, 0.0f, -0.5f, 10.0f, 1.0f, 1.0f),
+        PartDefinition part = root.getChild("body").addOrReplaceChild("cape", CubeListBuilder.create().texOffs(0, 0).addBox(-5.0f, 0.0f, -0.5f, 10.0f, REACH, 1.0f),
                 PartPose.offsetAndRotation(0.0f, 0.0f, 2.5f, 0.0f, (float) Math.PI, 0.0f));
         for (int strip = 1; strip < STRIPS; strip++) {
-            part = part.addOrReplaceChild("strip", CubeListBuilder.create().texOffs(0, strip).addBox(-5.0f, 0.0f, -0.5f, 10.0f, 1.0f, 1.0f), PartPose.offset(0.0f, 1.0f, 0.0f));
+            part = part.addOrReplaceChild("strip", CubeListBuilder.create().texOffs(0, strip).addBox(-5.0f, 0.0f, -0.5f, 10.0f, strip < STRIPS - 1 ? REACH : 1.0f, 1.0f), PartPose.offset(0.0f, 1.0f, 0.0f));
         }
         return LayerDefinition.create(mesh, 64, 32);
     }
@@ -87,6 +89,8 @@ public final class FlowingCape {
         cloth.seen = now;
         float top = 6.0f + state.capeLean / 2.0f + state.capeFlap, rushing = Math.max(0.0f, Math.min(1.0f, state.capeLean / 50.0f));
         float passed = (state.ageInTicks - cloth.age) / 20.0f;
+        // posed again in the same moment, for its shadow or in a world at rest, the cape hangs as it did
+        if (Math.abs(passed) < 1.0e-5f) return cloth;
         cloth.age = state.ageInTicks;
         if (!(passed > 0.0f) || passed > 0.25f) {
             // a cape just come into sight, or after a long gap, hangs straight as the game would hang it
@@ -101,7 +105,7 @@ public final class FlowingCape {
             for (int strip = 1; strip < STRIPS; strip++) {
                 float down = strip / (float) (STRIPS - 1);
                 float pull = (cloth.angle[strip - 1] - cloth.angle[strip]) * STIFF - cloth.angle[strip] * SAG * down;
-                float flutter = rushing * FLUTTER * down * down * (float) Math.sin(cloth.time * RUN - strip * 0.55f);
+                float flutter = rushing * FLUTTER * HoneyduskOptions.capeStrength() * down * down * (float) Math.sin(cloth.time * RUN - strip * 0.55f);
                 cloth.speed[strip] += (pull + flutter - cloth.speed[strip] * DAMP) * step;
                 cloth.angle[strip] += cloth.speed[strip] * step;
             }

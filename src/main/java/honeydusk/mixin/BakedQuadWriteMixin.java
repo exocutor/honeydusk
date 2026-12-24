@@ -11,6 +11,7 @@ import org.lwjgl.system.MemoryUtil;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import honeydusk.HoneyduskOptions;
+import honeydusk.render.Corners;
 import honeydusk.render.CubeVertices;
 
 @Mixin(BufferBuilder.class)
@@ -42,7 +43,7 @@ abstract class BakedQuadWriteMixin implements VertexConsumer {
             var position = quad.position(vertex);
             float x = position.x(), y = position.y(), z = position.z();
             long uv = quad.packedUV(vertex);
-            int color = instance.getColor(vertex);
+            int color = Corners.color(instance, vertex);
             MemoryUtil.memPutFloat(at, m00 * x + (m10 * y + (m20 * z + m30)));
             MemoryUtil.memPutFloat(at + 4L, m01 * x + (m11 * y + (m21 * z + m31)));
             MemoryUtil.memPutFloat(at + 8L, m02 * x + (m12 * y + (m22 * z + m32)));
@@ -69,7 +70,7 @@ abstract class BakedQuadWriteMixin implements VertexConsumer {
             var position = quad.position(vertex);
             float x = position.x(), y = position.y(), z = position.z();
             long uv = quad.packedUV(vertex);
-            int color = instance.getColor(vertex);
+            int color = Corners.color(instance, vertex);
             MemoryUtil.memPutFloat(at, m00 * x + (m10 * y + (m20 * z + m30)));
             MemoryUtil.memPutFloat(at + 4L, m01 * x + (m11 * y + (m21 * z + m31)));
             MemoryUtil.memPutFloat(at + 8L, m02 * x + (m12 * y + (m22 * z + m32)));

@@ -122,7 +122,7 @@ public final class PoseSink implements VertexConsumer, CubeVertices {
             var position = quad.position(corner);
             float x = position.x(), y = position.y(), z = position.z();
             long uv = quad.packedUV(corner);
-            int color = instance.getColor(corner);
+            int color = Corners.color(instance, corner);
             MemoryUtil.memPutFloat(at, m00 * x + (m10 * y + (m20 * z + m30)));
             MemoryUtil.memPutFloat(at + 4L, m01 * x + (m11 * y + (m21 * z + m31)));
             MemoryUtil.memPutFloat(at + 8L, m02 * x + (m12 * y + (m22 * z + m32)));

@@ -1,161 +1,155 @@
-<p align="center"><img src="docs/art/banner.png" width="1000" alt="Honeydusk — a faster renderer, a sweeter world"></p>
+<p align="center"><img src="docs/art/banner.png" width="1000" alt="Honeydusk. A faster renderer. A sweeter world."></p>
 
 <p align="center">
-  <b>A Minecraft renderer that runs faster than Sodium, with sixty-odd small visual effects on top, in one mod.</b>
+  <b>A renderer for Minecraft that outruns Sodium, with more than eighty visual effects on top.</b>
 </p>
 
 <p align="center">
-  <a href="https://www.youtube.com/watch?v=SkVdB7stw6c">Watch the trailer</a> · <a href="README.ru.md">Русский</a>
+  <a href="https://github.com/exocutor/honeydusk/releases">Download</a> · <a href="#install">Install</a> · <a href="README.ru.md">Русский</a>
 </p>
 
-<p align="center"><img src="docs/art/divider.png" width="640" alt=""></p>
+Drop in one mod and the world looks different: clouds in layers, a real night sky, shadows from the sun, rain in gusts,
+leaves on the wind. And you still get more frames than the game without mods.
 
-The renderer draws the land in fewer, bigger batches and skips what the camera cannot see: hidden faces, leaves, caves.
-What it worked out for one frame it keeps for the next.
+Every effect has its own switch. F8 takes away everything that changes the look of the world at once.
 
-The effects are called Sweet Visuals. Clouds in layers, a real night sky, fog that knows its biome, coloured light,
-falling leaves, foam under waterfalls. Each one has its own switch in the settings, with a small picture of what it
-does. F8 turns all of them off at once when you only want frames.
+<p align="center"><img src="docs/menu.jpg" width="1000" alt="The mod's menu: four looks and cards of effects with pictures"></p>
 
-<p align="center"><img src="docs/menu.png" width="1000" alt="The settings screen: every effect is a card with a small picture of what it does"></p>
-
-> [!NOTE]
-> The main version is the latest one, 26.3 and up. For comfortable play use that.
-> The builds for 26.1 and 26.2 are backports with the same features. The
-> backporting and some of the art were done by AI, so if something is broken there, please open an issue.
-
-<p align="center"><img src="docs/art/head-new.png" width="760" alt="What's new in 1.1"></p>
-
-- **A new settings screen.** Pastel plates on a dark ground. Every page has its own colour, each group of effects
-  stands under a honey heading, and what a card does comes up beside it when you point at it.
-- **Flowing cape.** A cape hangs in strips that follow one another. It bends as you run, ripples in the wind of it
-  and swings after you when you stop.
-- **Things at rest.** A dropped thing stops turning when it lands. A flat one tips over onto its face, a block stands
-  on its base.
-- **Sway.** A slider on the Tuning page for how far grass, flowers and leaves move in the wind, from still to three
-  times as far.
-- **Keys you can see.** When F8 or Cat's eyes (G) flips a switch, a small plate drops in at the top of the screen and
-  the switch flips on it.
-
-<p align="center"><img src="docs/art/divider.png" width="640" alt=""></p>
-
-<p align="center"><img src="docs/art/head-fast.png" width="760" alt="How fast"></p>
-
-The more there is to draw, the further ahead of Sodium Honeydusk gets.
-
-<p align="center"><img src="docs/art/chart-distance.png" width="1000" alt="Frames per second by view distance: Sodium 728, 545, 430, 263. Honeydusk with visuals off 857, 768, 663, 472. Honeydusk in the Pretty look 558, 527, 471, 368"></p>
-
-With the visuals off Honeydusk leads at every distance: by 18% at 8 chunks, by 80% at 24. The Pretty look (shaders,
-clouds, light and the rest) costs the same slice of every frame, so on a short view it is behind Sodium, and from 16
-chunks up it is ahead.
-
-Scenes that fill the frame with other things go the same way:
-
-<p align="center"><img src="docs/art/chart-scenes.png" width="1000" alt="Frames per second at 16 chunks, Sodium against Honeydusk with visuals off and in the Pretty look: a crowd of 512 creatures 83, 164, 129, a field of chests 332, 562, 418, flying over new land 440, 626, 438, a herd of 512 animals 67, 90, 68, 256 armed mobs 33, 36, 34"></p>
-
-<sub>Minecraft 26.3, 1920×1080, a birch forest at noon, RTX 3050. The numbers come from the game's own frame times with nothing else running, one run each. On another machine and in another world they will be different. The settings screen shows the frame rate live, and F3 lists what Honeydusk drew in the current frame.</sub>
-
-<p align="center"><img src="docs/art/head-why.png" width="760" alt="What makes it fast"></p>
-
-- Sections of land that share a buffer go to the graphics card together. A frame that looks at the same land as the
-  last one reuses its whole list of draws.
-- Faces you cannot see are not drawn: the backs of sections, the insides of leaf canopies far away, small details that
-  would cover less than a few pixels.
-- Caves under your feet and land behind a hill are not drawn either, nor the creatures in them. The sight lines for this
-  are traced against the ground on a worker thread.
-- A cow that has not moved is not posed again every frame. The same goes for every other creature.
-- Shaders are made ready while the game loads, not the first time an effect shows.
-
-<p align="center"><img src="docs/art/divider.png" width="640" alt=""></p>
-
-<p align="center"><img src="docs/art/head-visuals.png" width="760" alt="Sweet Visuals"></p>
-
-There are four looks: Speed, Balanced, Pretty and Cinema. Each sets every switch at once, and after that any switch can still be flipped by hand.
-
-<p align="center"><img src="docs/art/cards.png" width="1000" alt="Fifteen of the effects as the settings screen shows them: cloud layers, aurora, starry sky, biome atmosphere, coloured light, dynamic lights, bloom, light shafts, waterfall foam, boat wake, falling leaves, fireflies, shooting stars, Nether mist, glinting ores"></p>
-
-There is more than fits on the picture:
-
-- **Sky and weather.** Cloud layers with a fine stroke, cloud shadows, sky glow, shooting stars, aurora, morning mist,
-  slanted rain, lightning flashes, sandstorms.
-- **Shaders.** A fast pipeline for weak graphics cards and a full one: bloom, light shafts, ambient occlusion, colour
-  grading, underwater light, heat haze, edge smoothing, depth of field.
-- **Light.** Held torches light the way, lamps colour what they shine on, ores glint, fireflies, lava bubbles, portal
-  and End motes.
-- **Nature.** Biome air and tints, plants and leaves in the wind, falling leaves and petals, leaf litter, shore lines,
-  murky swamp water, ripples, splashes, boat wake, waterfall foam, cave dust, Nether mist.
-- **Interface.** Items that answer the hand in an inventory, a peek inside shulker boxes, chat lines that slide, pop
-  or type themselves in, and a pointer of the mod's own with a trail and sounds. The chat and the pointer are off
-  until you switch them on.
-- **Extras.** The second layer of skins in relief, chest lids that swing, zoom, a menu panorama.
-
-<p align="center"><img src="docs/art/head-looks.png" width="760" alt="In the game"></p>
+<p align="center"><img src="docs/art/head-new.png" width="760" alt="New in 1.2"></p>
 
 <table>
   <tr>
-    <td width="50%" align="center"><img src="docs/dusk.jpg" alt="Dusk over the forest: cloud layers, sky glow, the first stars"><br><sub>Dusk over the forest: cloud layers, sky glow, the first stars</sub></td>
-    <td width="50%" align="center"><img src="docs/aurora.jpg" alt="Aurora and a starry sky"><br><sub>Aurora and a starry sky</sub></td>
+    <td width="50%"><img src="docs/storm.jpg" alt="Lightning strikes beside the players"></td>
+    <td width="50%"><b>Storms</b><br>Clouds roll in from the edge of the sky, rain comes in gusts and runs off roofs. Drops land differently on earth, leaves and water.</td>
   </tr>
   <tr>
-    <td width="50%" align="center"><img src="docs/clouds.jpg" alt="Three layers of clouds at noon"><br><sub>Three layers of clouds at noon</sub></td>
-    <td width="50%" align="center"><img src="docs/lamps.jpg" alt="Lanterns in the night forest"><br><sub>Lanterns in the night forest</sub></td>
+    <td width="50%"><b>Water</b><br>Jump in and a crown of spray rises around you. Then it falls, and foam spreads over the water.</td>
+    <td width="50%"><img src="docs/splash.jpg" alt="A crown of spray under a cliff"></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/end.jpg" alt="Violet clouds and stars over an island of the End"></td>
+    <td width="50%"><b>The sky of the End</b><br>Clouds, stars, and flashes that light the clouds from inside.</td>
+  </tr>
+  <tr>
+    <td width="50%"><b>Sun shadows</b><br>They follow the sun all day, and the moon leaves faint ones at night. Integrated graphics pay about a quarter of their frames for them, so only the Cinema look turns them on.</td>
+    <td width="50%"><img src="docs/shadows.jpg" alt="Long shadows of players at sunrise"></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/hands.jpg" alt="A block bursts into bits under a plate with its name"></td>
+    <td width="50%"><b>Plates and bits</b><br>See what you are looking at and which tool breaks it, what you picked up, how long your armour and effects will last. A broken block bursts into bits of its own texture, and so do mobs.</td>
+  </tr>
+  <tr>
+    <td width="50%"><b>Tooltips in the inventory</b><br>Point at a map, food or a shulker box and see what is in it.</td>
+    <td width="50%"><img src="docs/bags.jpg" alt="A map opens right in the tooltip"></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/photo.jpg" alt="Photo mode: the spray and the jump hang in the air"></td>
+    <td width="50%"><b>Photo mode, F7</b><br>The world stops and the camera flies free. Change the hour, the weather, the filter, the frame and the pose.</td>
   </tr>
 </table>
 
-<p align="center"><img src="docs/art/divider.png" width="640" alt=""></p>
+Also in 1.2:
 
-<p align="center"><img src="docs/art/head-tuning.png" width="760" alt="Tuning"></p>
+- light from a torch in the hand glides along with the player instead of stepping from block to block
+- doors and trapdoors swing on their hinges, lanterns sway, moths gather round them at night
+- after a teleport the land around you is there in a second, it took almost two before
+- the menu has a search on Ctrl+F, and a card under the pointer shows its effect in motion
+- `/honeydusk measure` tells how many milliseconds each effect costs on your own PC
 
-Some effects need more than a switch. The Tuning page has sliders for them: how many cloud layers there are and how
-fast they drift, how strong the bloom and the light shafts are. One button puts everything back as the mod comes, and
-the right mouse button does the same for a single slider.
+Some of this is off at first, so have a look in the menu.
 
-<p align="center"><img src="docs/tuning.png" width="1000" alt="The Tuning page: sliders for cloud layers, cloud speed, bloom and more, and a Reset button"></p>
+<p align="center"><img src="docs/art/head-fast.png" width="760" alt="How fast"></p>
+
+<p align="center"><img src="docs/art/chart-race.png" width="1000" alt="Frames per second on Intel UHD 770: Minecraft 191, Honeydusk 1.1 in the Pretty look 217, Honeydusk 1.2 in the Pretty look 265"></p>
+
+That is integrated graphics. Against Sodium on an RTX 3050 it goes like this:
+
+<p align="center"><img src="docs/art/chart-distance.png" width="1000" alt="Frames per second by view distance: Sodium 728, 545, 430, 263. Honeydusk with visuals off 857, 768, 663, 472. Honeydusk in the Pretty look 558, 527, 471, 368"></p>
+
+With the visuals off Honeydusk leads at every distance. With them on it passes Sodium from 16 chunks up, and at 8 and 12
+Sodium is faster. The chart was measured on version 1.0.
+
+Where the speed comes from:
+
+- land goes to the graphics card in big batches, and while the camera looks the same way the last list is reused
+- what you cannot see is not drawn: caves under your feet, land behind a hill, back faces, the insides of far trees
+- mobs, chests, signs and frames that nothing happens to are not worked out again every frame
+- shaders are built while the game starts, so an effect does not stutter when it first shows
+
+<p align="center"><img src="docs/art/head-visuals.png" width="760" alt="Sweet Visuals"></p>
+
+<p align="center"><img src="docs/art/cards.png" width="1000" alt="Fifteen cards of effects from the menu: cloud layers, aurora, starry sky, shooting stars, coloured light, dynamic lights, bloom, light shafts, underwater light, waterfall foam, falling leaves, fireflies, swaying lanterns, soft glint, glinting ores"></p>
+
+That is what the effects are called in the game. The easiest start is a look: Speed, Balanced, Pretty or Cinema. It sets
+the switches for you, and from there you change what you like. The Tuning page has 33 sliders, from the number of cloud
+layers to the speed of doors.
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/aurora.jpg" alt="Flying under the aurora"></td>
+    <td width="50%"><img src="docs/savanna.jpg" alt="Sunset in the savanna"></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/cherry.jpg" alt="A cherry grove at noon"></td>
+    <td width="50%"><img src="docs/city.jpg" alt="Flying to an End ship"></td>
+  </tr>
+</table>
+
+<p align="center"><img src="docs/art/head-packs.png" width="760" alt="Shader packs"></p>
+
+<p align="center"><img src="docs/packs.jpg" width="1000" alt="Complementary Unbound on Honeydusk's renderer"></p>
+
+Honeydusk can run shader packs made for Iris and OptiFine, and needs neither Iris nor Sodium for it. Turn the support on
+on the Shader packs page, restart the game, put a pack into `shaderpacks` and pick it in the list. It takes 26.3 or newer.
+
+This is still unstable. It is built on a fork of [Iris](https://github.com/IrisShaders/Iris) (LGPL-3.0). The Iris team
+has nothing to do with it, so report trouble with packs here.
+
+Packs are made by other people and are not part of Sweet Visuals. How many frames one eats depends on the pack and on
+your graphics card.
+
+<a id="install"></a>
 
 <p align="center"><img src="docs/art/head-install.png" width="760" alt="Installing"></p>
 
-1. Take the jar for your version of the game from the releases. `honeydusk-1.1.0.jar` is for 26.3, the others name
-   their version, as in `honeydusk-1.1.0+mc26.2.jar`.
-2. Drop it into `mods`. Every build runs on Fabric and on NeoForge.
-3. Open Options → Video Settings. That is Honeydusk's screen now, and the game's own options are on its first two
-   pages.
+1. Download the jar for your version of the game. `honeydusk-1.2.0.jar` is for 26.4 and 26.4.1, the others have the
+   version in their name, as in `honeydusk-1.2.0+mc26.3.jar`.
+2. Put it into the `mods` folder. The same file works on Fabric and on NeoForge.
+3. Open Options → Video Settings. That is Honeydusk's menu now.
 
-Honeydusk draws the land itself, so it does not run together with Sodium.
+| | 26.1.2 | 26.2 | 26.3 | 26.4, 26.4.1 |
+|---|---|---|---|---|
+| Renderer and effects | ✓ | ✓ | ✓ | ✓ |
+| Shader packs | | | ✓ | ✓ |
 
-Settings live in `config/honeydusk.properties`.
+The main version is 26.4, the others are backports. If something is broken, open an
+[issue](https://github.com/exocutor/honeydusk/issues).
 
-| | 26.1.2 | 26.2 | 26.3 |
-|---|---|---|---|
-| Fabric | ✓ | ✓ | ✓ |
-| NeoForge | ✓ | ✓ | ✓ |
-
-All three have the whole of Honeydusk: the terrain renderer and every effect. The speed figures above were measured on 26.3.
-
-<p align="center"><img src="docs/art/head-next.png" width="760" alt="What is next"></p>
-
-- Support for Iris shader packs.
-- Sliders on the Tuning page for the rest of the effects.
+With Sodium installed, Sodium draws the land and the mobs, and Honeydusk keeps the effects. With Iris, packs are picked in Iris.
 
 <p align="center"><img src="docs/art/head-build.png" width="760" alt="Building"></p>
 
-`build.sh` builds one jar for one version of the game and needs nothing but a JDK, the game's client jar with its libraries, and the libraries of Fabric Loader and NeoForge.
+`build.sh` builds one jar for one version of the game. It needs a JDK, the game's client jar with its libraries, and the libraries of Fabric Loader and NeoForge.
 
 ```sh
 JAVA_HOME=... MINECRAFT_JAR=... MINECRAFT_LIBRARIES=... FABRIC_LIBRARIES=... NEOFORGE_LIBRARIES=... ./build.sh
 GAME_VERSION=26.2 ... ./build.sh
 ```
 
-The main sources are written against 26.3. Each folder under `versions/` adapts them to another version of the game, and the head of `build.sh` says how.
+The sources are written for 26.4.1, and the folders in `versions/` adapt them to the other versions. The head of `build.sh` has the details.
 
 <p align="center"><img src="docs/art/head-licence.png" width="760" alt="Licence"></p>
 
 <p align="center">
   <a href="LICENSE">LGPL-3.0-only</a><br>
-  You can put it in a modpack, fork it and learn from the code. What you change has to stay open.
+  Put it in a modpack, fork it, take the code apart. Keep your changes to it open.
 </p>
 
-<p align="center"><img src="docs/art/divider.png" width="640" alt=""></p>
-
-<p align="center"><sub>Made by Exocutor.</sub></p>
-
 <p align="center"><img src="docs/art/pinch-of-ai.png" width="280" alt="Created by humans, with a pinch of AI"></p>
+
+<p align="center">
+  <sub>AI experimented with the game here, helped with the backports and helped get shader packs running:<br>
+  the library that translates their GLSL and some of the code around it were rewritten with it.</sub>
+</p>
+
+<p align="center"><sub>Made by Exocutor</sub></p>

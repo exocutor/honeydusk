@@ -18,6 +18,30 @@ s/getVertexFormatBinding(0)\.getVertexSize()/getVertexFormat().getVertexSize()/
 s/Minecraft\.getInstance()\.levelRenderer\.viewArea()/((honeydusk.mixin.LevelRendererAccess) Minecraft.getInstance().levelRenderer).honeydusk$viewArea()/
 s/level\.getPrecipitationAt(place)/level.getBiome(place).value().getPrecipitationAt(place, level.getSeaLevel())/
 s/area\.getRenderSectionAt(/((honeydusk.mixin.ViewAreaAccess) area).honeydusk$sectionAt(/
+s/if (draws instanceof SectionRuns runs) runs\.draw(pass, index, type, land\.chunkSectionInfos());/if (!draws.isEmpty()) pass.drawMultipleIndexed(draws, index, type, List.of("ChunkSection"), land.chunkSectionInfos());/
 /method = "writeSortedIndexBuffer"/,/^    }$/d
 s/target = "Lorg\/lwjgl\/opengl\/GL33C;glTexBuffer(III)V"/target = "Lorg\/lwjgl\/opengl\/GL31;glTexBuffer(III)V"/
 s/^\( *\)FrameStats\.sectionsInSight = visible\.size();/\1dispatcher.uploadGlobalGeomBuffersToGPU();\n\1FrameStats.sectionsInSight = visible.size();/
+s/collector\.submitMovingBlock(pose, moving, 0)/collector.submitMovingBlock(pose, moving)/
+s/game\.gui\.screen()/game.screen/g
+s/game\.gui\.setScreen/game.setScreen/g
+s/game\.gui\.hud\.isHidden()/game.options.hideGui/g
+s/game\.gui\.hud\.toggle()/game.options.hideGui = !game.options.hideGui/g
+s/^\( *\)renderer\.update(delta);/\1renderer.update(delta, true);/
+s/import net\.minecraft\.client\.gui\.Hud;/import net.minecraft.client.gui.Gui;/
+s/@Mixin(Hud\.class)/@Mixin(Gui.class)/
+s/\.gui\.screen()/.screen/
+s/\.gui\.toastManager()/.getToastManager()/
+s/import net\.minecraft\.client\.renderer\.chunk\.SectionCopy;/import org.spongepowered.asm.mixin.injection.Coerce;/
+s/honeydusk\$once(SectionCopy section/honeydusk$once(@Coerce Object section/
+s/section\.getBlockState(pos)/((SectionCopyAccess) section).honeydusk$state(pos)/g
+s/GpuFormat\.D32_FLOAT/TextureFormat.DEPTH32/
+s/com\.mojang\.blaze3d\.PrimitiveTopology;/com.mojang.blaze3d.vertex.VertexFormat;/
+s/getSequentialBuffer(PrimitiveTopology\.QUADS)/getSequentialBuffer(VertexFormat.Mode.QUADS)/
+s/collideBoundingBox(Lnet\/minecraft\/world\/phys\/shapes\/CollisionContext;/collideBoundingBox(Lnet\/minecraft\/world\/entity\/Entity;/
+s/honeydusk\$way(CollisionContext source/honeydusk$way(Entity source/
+s#Lcom/mojang/blaze3d/systems/CommandEncoder;submit()V#Lcom/mojang/blaze3d/systems/RenderSystem;flipFrame(Lcom/mojang/blaze3d/TracyFrameCapture;)V#g
+s/game\.gui\.overlay()/game.getOverlay()/g
+s/minecraft\.gui\.overlay()/minecraft.getOverlay()/
+s/method = "render", ordinal = 1, argsOnly = true/method = "renderLevel", ordinal = 1, argsOnly = true/
+s/RenderSection\$CompileTask"/RenderSection$RebuildTask"/

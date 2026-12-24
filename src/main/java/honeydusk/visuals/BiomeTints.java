@@ -15,8 +15,8 @@ public final class BiomeTints {
     private static final Look PLAIN = new Look(GRASS, LEAVES, WATER);
     // looks by a part of the biome's name, the first that fits is taken
     private static final Object[][] LOOKS = {
-        {"warm_ocean", look(GRASS, LEAVES, 0x22D6CC, 0.4f, 1.15f)},
         {"lukewarm", look(GRASS, LEAVES, 0x2FB4DC, 0.3f, 1.1f)},
+        {"warm_ocean", look(GRASS, LEAVES, 0x22D6CC, 0.4f, 1.15f)},
         {"frozen_ocean", look(GRASS, LEAVES, 0x2B4FB4, 0.3f, 1.0f)},
         {"cold_ocean", look(GRASS, LEAVES, 0x2C5CC0, 0.25f, 1.05f)},
         {"frozen_river", look(0x86B8A8, 0.3f, 0.9f, 0x6FA694, 0.28f, 0.9f, 0x4E78C8, 0.25f, 0.95f)},
@@ -33,8 +33,8 @@ public final class BiomeTints {
         {"pale_garden", look(0x8E968C, 0.35f, 0.6f, 0x8A908A, 0.35f, 0.6f, 0x6C8698, 0.3f, 0.7f)},
         {"dark_forest", look(0x2F6E3A, 0.3f, 1.0f, 0x28602E, 0.3f, 1.0f, 0x2C5E9C, 0.2f, 1.0f)},
         {"cherry", look(0xA6E28A, 0.25f, 1.05f, 0x8ED878, 0.2f, 1.05f, 0x58B4E0, 0.25f, 1.1f)},
-        {"flower", look(0x84DA54, 0.24f, 1.18f, 0x5CC440, 0.2f, 1.15f, 0x3C9CE8, 0.18f, 1.12f)},
         {"sunflower", look(0xA4D848, 0.26f, 1.15f, 0x6CBC3C, 0.15f, 1.1f, 0x3C8CE6, 0.14f, 1.1f)},
+        {"flower", look(0x84DA54, 0.24f, 1.18f, 0x5CC440, 0.2f, 1.15f, 0x3C9CE8, 0.18f, 1.12f)},
         {"meadow", look(0x86D860, 0.26f, 1.15f, 0x5CC04A, 0.18f, 1.1f, 0x3E9AE4, 0.2f, 1.12f)},
         {"old_growth_birch", look(0x8CC850, 0.18f, 1.1f, 0xA4CC52, 0.25f, 1.1f, 0x3C88DC, 0.12f, 1.05f)},
         {"birch", look(0x90CC54, 0.16f, 1.1f, 0x9CCB5A, 0.22f, 1.1f, 0x3C88DC, 0.12f, 1.05f)},

@@ -1,6 +1,7 @@
 package honeydusk.mixin;
 
 import com.mojang.blaze3d.pipeline.RenderPipeline;
+import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.ShaderManager;
@@ -8,6 +9,8 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import honeydusk.render.EarlyShaders;
+import honeydusk.render.FarLand;
+import honeydusk.render.PipelineCopy;
 
 @Mixin(ShaderManager.class)
 abstract class EarlyPipelinesMixin {
@@ -15,6 +18,9 @@ abstract class EarlyPipelinesMixin {
             + "Lnet/minecraft/util/profiling/ProfilerFiller;)V",
             at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/RenderPipelines;getStaticPipelines()Ljava/util/List;"))
     private List<RenderPipeline> honeydusk$early() {
-        return EarlyShaders.with(RenderPipelines.getStaticPipelines());
+        var all = new ArrayList<>(RenderPipelines.getStaticPipelines());
+        for (var own : EarlyShaders.own()) if (!all.contains(own)) all.add(own);
+        for (var land : List.copyOf(all)) if (PipelineCopy.land(land)) all.add(FarLand.of(land));
+        return all;
     }
 }

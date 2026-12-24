@@ -3,40 +3,37 @@
 
 // depth-aware blur of the occlusion, one axis per pass
 uniform sampler2D InSampler;
-uniform sampler2D SceneDepthSampler;
 
 layout(std140) uniform SamplerInfo {
     vec2 OutSize;
     vec2 InSize;
-    vec2 SceneDepthSize;
 };
 
 layout(std140) uniform BlurConfig {
     vec2 Dir; // the blur axis
 };
 
-//#frame
-
 layout(location = 0) in vec2 texCoord;
 layout(location = 0) out vec4 fragColor;
 
+float distanceIn(vec4 shade) {
+    float near = shade.g + shade.b / 255.0;
+    return near * near * 1024.0;
+}
+
 void main() {
-    // no shading while creases are left plain
-    if (Passes.z < 0.5) {
-        fragColor = vec4(1.0);
-        return;
+    ivec2 at = ivec2(gl_FragCoord.xy), last = ivec2(InSize) - 1, along = ivec2(Dir);
+    vec4 middle = texelFetch(InSampler, at, 0);
+    float zc = distanceIn(middle);
+    float tolerance = 1.0 / (0.04 * zc + 0.05);
+    float sum = middle.r;
+    float wsum = 1.0;
+    for (int i = 1; i <= 2; i++) {
+        vec4 before = texelFetch(InSampler, max(at - along * i, ivec2(0)), 0);
+        vec4 after = texelFetch(InSampler, min(at + along * i, last), 0);
+        vec2 w = (1.0 - float(i) * 0.3) * max(1.0 - abs(vec2(distanceIn(before), distanceIn(after)) - zc) * tolerance, 0.0);
+        sum += before.r * w.x + after.r * w.y;
+        wsum += w.x + w.y;
     }
-    float zc = linearDepth(texture(SceneDepthSampler, texCoord).r);
-    float tolerance = 0.04 * zc + 0.05;
-    float sum = 0.0;
-    float wsum = 0.0;
-    for (int i = -2; i <= 2; i++) {
-        vec2 uv = texCoord + Dir / InSize * float(i);
-        float z = linearDepth(texture(SceneDepthSampler, uv).r);
-        float w = (1.0 - abs(float(i)) * 0.3) * max(1.0 - abs(z - zc) / tolerance, 0.0);
-        sum += texture(InSampler, uv).r * w;
-        wsum += w;
-    }
-    float ao = wsum > 0.0001 ? sum / wsum : texture(InSampler, texCoord).r;
-    fragColor = vec4(ao, ao, ao, 1.0);
+    fragColor = vec4(sum / wsum, middle.gb, 1.0);
 }

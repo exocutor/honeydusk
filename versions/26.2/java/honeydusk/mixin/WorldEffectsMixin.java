@@ -1,6 +1,7 @@
 package honeydusk.mixin;
 
 import com.mojang.blaze3d.buffers.GpuBufferSlice;
+import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.resource.GraphicsResourceAllocator;
 import com.mojang.blaze3d.systems.RenderSystem;
 import java.util.Optional;
@@ -13,11 +14,15 @@ import net.minecraft.client.renderer.state.level.CameraRenderState;
 import org.joml.Matrix4fc;
 import org.joml.Vector4f;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import honeydusk.light.LightVolume;
 import honeydusk.visuals.Decals;
+import honeydusk.budget.Timing;
+import honeydusk.budget.WorldScale;
+import honeydusk.visuals.PhotoPass;
 import honeydusk.visuals.PostShaders;
 
 @Mixin(LevelRenderer.class)
@@ -37,11 +42,19 @@ abstract class WorldEffectsMixin {
             Decals.render(pass);
         }
         transforms.popMatrix();
+        Timing.gauge(allocator);
+        honeydusk$visuals(target, allocator);
+        PhotoPass.run(target, allocator);
+        WorldScale.finish(allocator);
+    }
+
+    @Unique
+    private static void honeydusk$visuals(RenderTarget target, GraphicsResourceAllocator allocator) {
         if (!PostShaders.wanted()) return;
-        honeydusk.visuals.PostShaders.prepare();
+        PostShaders.prepare();
         var chain = Minecraft.getInstance().getShaderManager().getPostChain(PostShaders.effect(), LevelTargetBundle.MAIN_TARGETS);
         if (chain == null) return;
         PostShaders.feed(chain);
-        chain.process(target, allocator);
+        Timing.process(chain, target, allocator);
     }
 }

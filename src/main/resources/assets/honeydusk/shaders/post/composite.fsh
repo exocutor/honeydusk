@@ -129,12 +129,12 @@ void main() {
         vec3 added = vec3(0.0);
         vec3 hue = vec3(0.0);
         float reached = 0.0;
-        int lights = int(LightCount.x + 0.5);
+        int lights = dot(from, from) < LightCount.w ? int(LightCount.x + 0.5) : 0;
         for (int i = 0; i < lights; i++) {
             float f = max(0.0, 1.0 - length(LightPlace[i].xyz - from) / LightPlace[i].w) * (1.0 - fog);
-            // a carried light flickers a little, each at its own moment
-            f *= f * (1.0 - Glow.w * 0.07 * (1.0 + sin(time * 9.0 + float(i) * 2.4) * sin(time * 5.3 + float(i))));
-            added += LightColor[i].rgb * (f * LightColor[i].a * LightCount.z);
+            f *= f;
+            // the land is lit by the light itself, this is only the glow in its colour
+            added += LightColor[i].rgb * (f * LightColor[i].a * LightCount.z * 0.35);
             hue += LightColor[i].rgb * (f * LightColor[i].a);
             reached += f * LightColor[i].a;
         }
@@ -142,11 +142,11 @@ void main() {
                 ? (1.0 - smoothstep(48.0, 60.0, max(abs(from.x), abs(from.z)))) * (1.0 - smoothstep(22.0, 30.0, abs(from.y))) : 0.0;
         if (inside > 0.0) {
             vec3 cell = (from + CamPos.xyz) * 0.5;
-            vec2 inLayer = clamp(fract(cell.xz / 64.0) * 64.0, 0.5, 63.5);
+            vec2 inLayer = fract(cell.xz / 64.0) * 64.0 + 1.0;
             float level = cell.y - 0.5;
             float low = mod(floor(level), 32.0), high = mod(low + 1.0, 32.0);
-            vec4 below = texture(LightSampler, (inLayer + vec2(mod(low, 8.0), floor(low / 8.0)) * 64.0) / LightSize);
-            vec4 above = texture(LightSampler, (inLayer + vec2(mod(high, 8.0), floor(high / 8.0)) * 64.0) / LightSize);
+            vec4 below = texture(LightSampler, (inLayer + vec2(mod(low, 8.0), floor(low / 8.0)) * 66.0) / LightSize);
+            vec4 above = texture(LightSampler, (inLayer + vec2(mod(high, 8.0), floor(high / 8.0)) * 66.0) / LightSize);
             vec4 lamp = mix(below, above, fract(level));
             // the light of lamps breathes: a slow swell passing through the air
             vec3 air = from + CamPos.xyz;

@@ -1,7 +1,7 @@
 package honeydusk.render;
 
 import com.mojang.blaze3d.vertex.ByteBufferBuilder;
-import com.mojang.renderpearl.api.vertex.VertexFormat;
+import com.mojang.blaze3d.vertex.VertexFormat;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import org.lwjgl.system.MemoryUtil;
@@ -9,7 +9,8 @@ import org.lwjgl.system.MemoryUtil;
 public final class SpriteVertices {
     private final int size, place, picture, tint, light;
     private long start, at;
-    private int room;
+    private int room, stride;
+    public static final int WIDEST = 48;
 
     private SpriteVertices(int size, int place, int picture, int tint, int light) {
         this.size = size;
@@ -46,17 +47,19 @@ public final class SpriteVertices {
         }
     }
 
-    public void begin(int vertices) {
+    // a vertex takes as many bytes as asked for, what is past its own is left empty
+    public void begin(int vertices, int bytes) {
+        stride = Math.clamp(bytes, size, WIDEST);
         if (vertices > room) {
             if (start != 0L) MemoryUtil.nmemFree(start);
             room = vertices + 1024;
-            start = MemoryUtil.nmemAlloc((long) room * size);
+            start = MemoryUtil.nmemAlloc((long) room * WIDEST);
         }
         at = start;
     }
 
     public void put(float x, float y, float z, float u, float v, int argb, int lit) {
-        if (at - start >= (long) room * size) return;
+        if (at - start >= (long) room * stride) return;
         long vertex = at;
         MemoryUtil.memPutFloat(vertex + place, x);
         MemoryUtil.memPutFloat(vertex + place + 4L, y);
@@ -66,8 +69,11 @@ public final class SpriteVertices {
         // the tint as the buffer keeps it: red first
         MemoryUtil.memPutInt(vertex + tint, argb & 0xFF00FF00 | argb << 16 & 0xFF0000 | argb >> 16 & 0xFF);
         MemoryUtil.memPutInt(vertex + light, lit);
-        at = vertex + size;
+        for (int past = size; past < stride; past += 4) MemoryUtil.memPutInt(vertex + past, 0);
+        at = vertex + stride;
     }
+
+    public int stride() { return stride; }
 
     public ByteBuffer written() { return MemoryUtil.memByteBuffer(start, (int) (at - start)); }
 }

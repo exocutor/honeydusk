@@ -3,3 +3,11 @@ honeydusk/mixin/WorldPostMixin.java
 honeydusk/mixin/GameRendererMixin.java
 honeydusk/mixin/IndexedDrawMixin.java
 honeydusk/mixin/PackShaderSourceMixin.java
+honeydusk/mixin/LayerPipelineMixin.java
+honeydusk/render/LandPasses.java
+honeydusk/render/SplitPass.java
+honeydusk/mixin/LandSightMixin.java
+honeydusk/mixin/SplitPassMixin.java
+honeydusk/mixin/CommandBufferInvoker.java
+honeydusk/mixin/MouseEventInvoker.java
+honeydusk/mixin/FarLandMixin.java

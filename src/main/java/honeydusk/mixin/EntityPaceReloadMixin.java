@@ -13,6 +13,5 @@ abstract class EntityPaceReloadMixin {
     @Inject(require = 1, method = "onResourceManagerReload", at = @At("HEAD"))
     private void honeydusk$letGo(ResourceManager resources, CallbackInfo info) {
         EntityPace.letGo();
-        honeydusk.visuals.SkinLayers.forget();
     }
 }

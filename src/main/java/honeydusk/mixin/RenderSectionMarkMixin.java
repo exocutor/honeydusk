@@ -9,7 +9,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import net.minecraft.client.renderer.chunk.SectionMesh;
 import honeydusk.render.TerrainBatches;
+import honeydusk.visuals.SunShadows;
 import honeydusk.render.SeenSections;
+import honeydusk.render.SkySight;
 
 @Mixin(SectionRenderDispatcher.RenderSection.class)
 abstract class RenderSectionMarkMixin implements SeenSections.Mark {
@@ -20,7 +22,11 @@ abstract class RenderSectionMarkMixin implements SeenSections.Mark {
     @Override public void honeydusk$listing(int listing) { honeydusk$listing = listing; }
 
     @Inject(require = 1, method = "setSectionMesh", at = @At("RETURN"))
-    private void honeydusk$meshSet(SectionMesh mesh, CallbackInfoReturnable<SectionMesh> info) { TerrainBatches.meshChanged(); }
+    private void honeydusk$meshSet(SectionMesh mesh, CallbackInfoReturnable<SectionMesh> info) {
+        TerrainBatches.meshChanged();
+        SkySight.changed();
+        SunShadows.meshChanged(((SectionRenderDispatcher.RenderSection) (Object) this).getRenderOrigin());
+    }
 
     @Inject(require = 1, method = "reset", at = @At("RETURN"))
     private void honeydusk$meshDropped(CallbackInfo info) { TerrainBatches.meshChanged(); }

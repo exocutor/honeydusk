@@ -17,7 +17,11 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import honeydusk.Honeydusk;
+import honeydusk.shader.AirShader;
+import honeydusk.budget.Meter;
+import honeydusk.budget.WorldScale;
 import honeydusk.visuals.Decals;
+import honeydusk.visuals.PhotoPass;
 import honeydusk.visuals.PostShaders;
 
 @Mixin(ShaderManager.class)
@@ -54,6 +58,10 @@ abstract class VisualsShadersMixin {
                 loadShader(Identifier.fromNamespaceAndPath("honeydusk", "shaders/post/" + shader + ".fsh"),
                         PostShaders.resource(PostShaders.source(shader, false)), ShaderType.FRAGMENT, Map.of(), sources);
             }
+            for (String shader : AirShader.SKIES) {
+                loadShader(Identifier.fromNamespaceAndPath("honeydusk", "shaders/" + shader + ".fsh"), PostShaders.resource(AirShader.sky(shader, true, false)), ShaderType.FRAGMENT, Map.of(), sources);
+            }
+            loadShader(Identifier.fromNamespaceAndPath("honeydusk", "shaders/" + AirShader.SKY + ".vsh"), PostShaders.resource(AirShader.sky(AirShader.SKY, false, false)), ShaderType.VERTEX, Map.of(), sources);
             if (PostShaders.QUAD.startsWith("honeydusk:")) {
                 loadShader(Identifier.fromNamespaceAndPath("honeydusk", "shaders/post/quad.vsh"), PostShaders.resource(PostShaders.quadSource()),
                         ShaderType.VERTEX, Map.of(), sources);
@@ -61,6 +69,11 @@ abstract class VisualsShadersMixin {
             ImmutableMap.Builder chains = ImmutableMap.builder();
             loadPostChain(Identifier.fromNamespaceAndPath("honeydusk", "post_effect/visuals.json"), PostShaders.resource(PostShaders.chain(false)), chains);
             loadPostChain(Identifier.fromNamespaceAndPath("honeydusk", "post_effect/visuals_fast.json"), PostShaders.resource(PostShaders.chain(true)), chains);
+            loadPostChain(Identifier.fromNamespaceAndPath("honeydusk", "post_effect/photo.json"), PostShaders.resource(PhotoPass.chain()), chains);
+            loadPostChain(Identifier.fromNamespaceAndPath("honeydusk", "post_effect/measure.json"), PostShaders.resource(Meter.chain(false)), chains);
+            loadPostChain(Identifier.fromNamespaceAndPath("honeydusk", "post_effect/measure_fast.json"), PostShaders.resource(Meter.chain(true)), chains);
+            loadPostChain(Identifier.fromNamespaceAndPath("honeydusk", "post_effect/gauge.json"), PostShaders.resource(Meter.gaugeChain()), chains);
+            loadPostChain(Identifier.fromNamespaceAndPath("honeydusk", "post_effect/world_scale.json"), PostShaders.resource(WorldScale.chain()), chains);
             var allChains = new HashMap(loaded.postChains());
             allChains.putAll(chains.build());
             var allSources = new HashMap(loaded.shaderSources());

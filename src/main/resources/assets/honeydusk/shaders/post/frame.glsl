@@ -21,9 +21,14 @@ layout(std140) uniform HoneyduskFrame {
     vec4 Glow; // lamp strength, distance where glows fade out, their fade range, how much lights breathe (0 or 1)
     vec4 Cloud;
     vec4 CloudMap; // the cloud map's width and height in cells, distance where the fog starts, depth of the crease shadows
-    vec4 LightCount; // lights in use, strength of their colour, strength of the light they add, unused
+    vec4 RayStart; // the ray through the picture's lower left corner in world axes, one block deep, one over the span the fog dims effects across
+    vec4 RayAcross; // what the ray gains across the whole picture
+    vec4 RayUp; // what the ray gains up the whole picture
+    vec4 Tone; // what the fast look multiplies the whole picture by, vignette
+    vec4 Lean; // how far that leans toward the air colour in the distance
+    vec4 LightCount; // lights in use, strength of their colour, strength of the light they add, the square of how far from the camera any of them reaches
     vec4 LightPlace[16]; // each light from the camera in world axes, its reach in blocks
-    vec4 LightColor[16]; // each light's colour, how much light it adds
+    vec4 LightColor[16]; // each light's colour, how much light it adds as it flickers now
 };
 
 float linearDepth(float d) {

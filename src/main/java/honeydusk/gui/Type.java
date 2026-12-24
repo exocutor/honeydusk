@@ -1,13 +1,15 @@
 package honeydusk.gui;
 
 import com.mojang.blaze3d.platform.NativeImage;
+import honeydusk.render.Picture;
 import it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.resources.Identifier;
 
 public final class Type {
@@ -54,13 +56,22 @@ public final class Type {
     private static boolean failed;
 
     private final int size;
+    // how wide each text is at its natural size
+    private static final Map<String, Integer> WIDTHS = new HashMap<>();
 
     private Type(int size) { this.size = size; }
 
-    private static Identifier sheet() {
+    // the game's own font stands in for letters the sheet has none of, so its widths change with the language and the packs
+    static void forget() { WIDTHS.clear(); }
+
+    // where along the sheet its one full cell lies, for whatever is drawn in a single colour
+    static float ink() { return (LETTERS.length + 0.5f) / (LETTERS.length + 1); }
+
+    static Identifier sheet() {
         if (sheet != null || failed) return sheet;
         try {
-            var image = new NativeImage(NativeImage.Format.RGBA, LETTERS.length * CELL, CELL, true);
+            var image = new NativeImage(NativeImage.Format.RGBA, (LETTERS.length + 1) * CELL, CELL, true);
+            for (int y = 0; y < CELL; y++) for (int x = 0; x < CELL; x++) image.setPixel(LETTERS.length * CELL + x, y, 0xFFFFFFFF);
             for (int index = 0; index < LETTERS.length; index++) {
                 String[] letter = LETTERS[index];
                 int rows = letter.length - 1, top = rows == 7 ? 0 : 2, wide = 0;
@@ -72,7 +83,7 @@ public final class Type {
                 PLACES.put(letter[0].codePointAt(0), index << 4 | wide);
             }
             var id = Identifier.fromNamespaceAndPath("honeydusk", "small_capitals");
-            Minecraft.getInstance().getTextureManager().register(id, new DynamicTexture(() -> "Honeydusk small capitals", image));
+            Picture.show("Honeydusk small capitals", id, image);
             sheet = id;
         } catch (RuntimeException unmade) {
             failed = true;
@@ -87,8 +98,17 @@ public final class Type {
     }
 
     public float width(String text) {
+        Integer known = WIDTHS.get(text);
+        if (known == null) {
+            if (WIDTHS.size() > 4000) WIDTHS.clear();
+            WIDTHS.put(text, known = measured(text));
+        }
+        return known * size;
+    }
+
+    private static int measured(String text) {
         var font = Minecraft.getInstance().font;
-        if (sheet() == null) return font.width(text) * size;
+        if (sheet() == null) return font.width(text);
         int wide = 0;
         for (int at = 0; at < text.length(); ) {
             boolean small = PLACES.containsKey(text.charAt(at));
@@ -97,7 +117,7 @@ public final class Type {
             else wide += font.width(text.substring(at, end));
             at = end;
         }
-        return wide * size;
+        return wide;
     }
 
     public float draw(GuiGraphicsExtractor graphics, String text, float x, float y, int color) {
@@ -118,7 +138,7 @@ public final class Type {
                 if (small) {
                     for (int each = at; each < end; each++) {
                         int place = PLACES.get(text.charAt(each)), wide = place & 15;
-                        graphics.blit(RenderPipelines.GUI_TEXTURED, letters, pen, 0, (place >> 4) * (float) CELL, 0.0f, wide, CELL, wide, CELL, LETTERS.length * CELL, CELL, color);
+                        graphics.blit(GuiPipeline.TEXTURED, letters, pen, 0, (place >> 4) * (float) CELL, 0.0f, wide, CELL, wide, CELL, (LETTERS.length + 1) * CELL, CELL, color);
                         pen += wide + 1;
                     }
                 } else {

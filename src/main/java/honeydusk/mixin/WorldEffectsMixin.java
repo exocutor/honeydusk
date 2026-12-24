@@ -7,6 +7,7 @@ import java.util.OptionalDouble;
 import net.minecraft.client.Minecraft;
 import honeydusk.visuals.Decals;
 import net.minecraft.client.renderer.LevelRenderer;
+import net.minecraft.client.renderer.RenderPassLayouts;
 import net.minecraft.client.renderer.chunk.ChunkSectionsToRender;
 import net.minecraft.client.renderer.feature.FeatureRenderDispatcher;
 import org.spongepowered.asm.mixin.Mixin;
@@ -22,18 +23,19 @@ abstract class WorldEffectsMixin {
     }
 
     @Inject(method = "executeOit", at = @At("TAIL"))
-    private void honeydusk$decalsOverImage(ChunkSectionsToRender sections, FeatureRenderDispatcher.PreparedFrame frame, CallbackInfo info) {
+    private void honeydusk$decalsOverImage(ChunkSectionsToRender sections, FeatureRenderDispatcher.PreparedFrame frame, boolean masked, CallbackInfo info) {
         Decals.place();
         var target = Minecraft.getInstance().gameRenderer.mainRenderTarget();
-        try (var pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(() -> "Honeydusk sprites", target.getColorTextureView(),
-                Optional.empty(), target.getDepthTextureView(), OptionalDouble.empty())) {
+        try (var pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(() -> "Honeydusk sprites", RenderPassLayouts.COLOR_DEPTH,
+                target.getColorTextureView(), Optional.empty(), target.getDepthTextureView(), OptionalDouble.empty())) {
             Decals.render(pass);
         }
     }
 
     @Inject(method = "executeClassicTransparency", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/WeatherEffectRenderer;"
-            + "render(Lnet/minecraft/client/renderer/state/level/WeatherRenderState;Lcom/mojang/renderpearl/api/commands/RenderPass;)V"))
-    private void honeydusk$decals(ChunkSectionsToRender sections, FeatureRenderDispatcher.PreparedFrame frame, RenderPass pass, CallbackInfo info) {
+            + "render(Lnet/minecraft/client/renderer/state/level/WeatherRenderState;Lcom/mojang/renderpearl/api/commands/RenderPass;Lnet/minecraft/client/renderer/oit/OitStage;)V"))
+    private void honeydusk$decals(ChunkSectionsToRender sections, ChunkSectionsToRender.ImprovedFogTextures fog,
+                                   FeatureRenderDispatcher.PreparedFrame frame, RenderPass pass, boolean masked, CallbackInfo info) {
         Decals.place();
         Decals.render(pass);
     }

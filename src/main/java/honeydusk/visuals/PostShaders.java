@@ -17,6 +17,10 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.PackResources;
 import net.minecraft.server.packs.resources.Resource;
 import honeydusk.HoneyduskOptions;
+import honeydusk.shader.AirShader;
+import honeydusk.budget.Meter;
+import honeydusk.budget.Timing;
+import honeydusk.budget.WorldScale;
 import honeydusk.light.LightVolume;
 import honeydusk.render.Draw;
 
@@ -36,11 +40,16 @@ public final class PostShaders {
         }
     }
 
-    public static Identifier effect() { return HoneyduskOptions.fastShaders() ? EFFECT_FAST : EFFECT; }
+    public static Identifier effect() { return Meter.running() ? Meter.effect() : HoneyduskOptions.fastShaders() ? EFFECT_FAST : EFFECT; }
 
-    public static boolean ours(Identifier effect) { return effect.equals(EFFECT) || effect.equals(EFFECT_FAST); }
+    public static boolean ours(Identifier effect) { return effect.equals(EFFECT) || effect.equals(EFFECT_FAST) || effect.equals(PhotoPass.EFFECT) || effect.equals(Meter.FULL) || effect.equals(Meter.FAST)
+            || effect.equals(WorldScale.EFFECT) || effect.equals(Timing.GAUGE_EFFECT); }
+
+    // the shaders over the world, those in use and those that are measured
+    public static boolean world(Identifier effect) { return effect.equals(EFFECT) || effect.equals(EFFECT_FAST); }
     // the fragment shaders of the passes, by file name without extension
-    public static final List<String> SHADERS = List.of("glow", "down", "glowsum", "shaftcast", "shaftblur", "ssao", "aoblur", "dof", "composite", "lite", "litemix");
+    public static final List<String> SHADERS = List.of("glow", "down", "glowsum", "shaftcast", "shaftblur", "ssao", "aoblur", "dof", "composite", "lite", "litemix",
+            "photofocus", "photobokeh", "photolook", "upscale", "gauge");
     // the fast pipeline's pass that works out, at half size, what each pixel is to be multiplied by
     private static final String FAST = "lite";
     private static final String FAST_MIX = "litemix";
@@ -48,10 +57,10 @@ public final class PostShaders {
     public static boolean multiplied(Identifier fragmentShader) {
         return fragmentShader.getNamespace().equals("honeydusk") && fragmentShader.getPath().equals("post/" + FAST_MIX);
     }
-    private static final String MAIN = "minecraft:main";
+    static final String MAIN = "minecraft:main";
     // the copy of the world image that the composite reads while it writes the image itself
-    private static final String SCENE = "honeydusk:scene";
-    public static final String QUAD = "minecraft:core/screenquad";
+    static final String SCENE = "honeydusk:scene";
+    public static final String QUAD = "minecraft:core/screentriangle";
     private static final String FRAME_BLOCK = "HoneyduskFrame";
     // how many times the glow is halved, a small pass sums the wider levels, each at its weight
     private static final int BLOOM_LEVELS = 4;
@@ -62,11 +71,11 @@ public final class PostShaders {
     private PostShaders() {}
 
     public static boolean wanted() {
-        return HoneyduskOptions.shaders() && Minecraft.getInstance().level != null;
+        return (HoneyduskOptions.shaders() || Meter.running()) && Minecraft.getInstance().level != null;
     }
 
     public static String source(String shader, boolean places) throws IOException {
-        String source = read(shader + ".fsh").replace("//#frame", read("frame.glsl"));
+        String source = read(shader + ".fsh").replace("//#frame", read("frame.glsl")).replace("//#photo", read("photo.glsl"));
         return places ? source : source.replace("#extension GL_ARB_separate_shader_objects : require\n", "").replaceAll("layout\\(location = \\d+\\) ", "");
     }
 
@@ -78,12 +87,14 @@ public final class PostShaders {
     }
 
     public static String own(Identifier shader, boolean fragment) {
-        if (!fragment || !shader.getNamespace().equals("honeydusk")) return null;
+        String path = shader.getPath();
+        boolean sky = AirShader.SKIES.contains(path);
+        if (!fragment && !sky || !shader.getNamespace().equals("honeydusk")) return null;
         try {
-            String path = shader.getPath();
+            if (sky) return AirShader.sky(path, fragment, packed("core/screentriangle.vsh").contains("layout(location"));
             if (path.equals("core/sprite")) return Decals.spriteSource(packed("core/particle.fsh"));
             if (path.startsWith("post/") && SHADERS.contains(path.substring(5))) {
-                return source(path.substring(5), packed("core/screenquad.vsh").contains("layout(location"));
+                return source(path.substring(5), packed("core/screentriangle.vsh").contains("layout(location"));
             }
         } catch (IOException | RuntimeException failure) {
             honeydusk.Honeydusk.LOG.warn("Honeydusk's shader {} could not be made: {}", shader, failure.toString());
@@ -109,17 +120,20 @@ public final class PostShaders {
 
     private static volatile boolean builtBloom, builtShafts, builtCreases, builtFocus;
 
-    static boolean bloomBuilt() { return builtBloom && !HoneyduskOptions.fastShaders(); }
+    static boolean bloomBuilt() { return Meter.running() ? Meter.full() : builtBloom && !HoneyduskOptions.fastShaders(); }
 
-    static boolean shaftsBuilt() { return builtShafts && !HoneyduskOptions.fastShaders(); }
+    static boolean shaftsBuilt() { return Meter.running() ? Meter.full() : builtShafts && !HoneyduskOptions.fastShaders(); }
 
-    static boolean creasesBuilt() { return builtCreases; }
+    static boolean creasesBuilt() { return Meter.running() || builtCreases; }
 
-    static boolean focusBuilt() { return builtFocus && !HoneyduskOptions.fastShaders(); }
+    static boolean focusBuilt() { return Meter.running() ? Meter.full() : builtFocus && !HoneyduskOptions.fastShaders(); }
 
-    public static String chain(boolean fast) {
-        boolean bloom = HoneyduskOptions.bloom(), shafts = HoneyduskOptions.lightShafts(), creases = HoneyduskOptions.ambientOcclusion(),
-                focus = HoneyduskOptions.depthOfField();
+    public static String chain(boolean fast) { return chain(fast, false); }
+
+    // the passes over the world, those of the effects that are on or all there are
+    public static String chain(boolean fast, boolean all) {
+        boolean bloom = all || HoneyduskOptions.bloom(), shafts = all || HoneyduskOptions.lightShafts(), creases = all || HoneyduskOptions.ambientOcclusion(),
+                focus = all || HoneyduskOptions.depthOfField();
         var json = new StringBuilder("{\"targets\":{");
         var targets = new java.util.ArrayList<String>();
         if (fast) {
@@ -146,8 +160,8 @@ public final class PostShaders {
         if (fast) {
             if (creases) {
                 pass(json, "ssao", "fa", frame(), depth);
-                pass(json, "aoblur", "fb", "\"BlurConfig\":[{\"name\":\"Dir\",\"type\":\"vec2\",\"value\":[1.0,0.0]}]," + frame(), color("In", "fa"), depth);
-                pass(json, "aoblur", "fa", "\"BlurConfig\":[{\"name\":\"Dir\",\"type\":\"vec2\",\"value\":[0.0,1.0]}]," + frame(), color("In", "fb"), depth);
+                pass(json, "aoblur", "fb", "\"BlurConfig\":[{\"name\":\"Dir\",\"type\":\"vec2\",\"value\":[1.0,0.0]}]", color("In", "fa"));
+                pass(json, "aoblur", "fa", "\"BlurConfig\":[{\"name\":\"Dir\",\"type\":\"vec2\",\"value\":[0.0,1.0]}]", color("In", "fb"));
             }
             pass(json, FAST, "fm", frame(), depth, creases ? color("Ao", "fa") : "{\"sampler_name\":\"Ao\"" + light, "{\"sampler_name\":\"Light\"" + light, clouds);
             // the pass writes onto the image it changes, so it reads nothing of that image
@@ -166,35 +180,38 @@ public final class PostShaders {
         }
         if (creases) {
             pass(json, "ssao", "aa", frame(), depth);
-            pass(json, "aoblur", "ab", "\"BlurConfig\":[{\"name\":\"Dir\",\"type\":\"vec2\",\"value\":[1.0,0.0]}]," + frame(), color("In", "aa"), depth);
-            pass(json, "aoblur", "aa", "\"BlurConfig\":[{\"name\":\"Dir\",\"type\":\"vec2\",\"value\":[0.0,1.0]}]," + frame(), color("In", "ab"), depth);
+            pass(json, "aoblur", "ab", "\"BlurConfig\":[{\"name\":\"Dir\",\"type\":\"vec2\",\"value\":[1.0,0.0]}]", color("In", "aa"));
+            pass(json, "aoblur", "aa", "\"BlurConfig\":[{\"name\":\"Dir\",\"type\":\"vec2\",\"value\":[0.0,1.0]}]", color("In", "ab"));
         }
         if (focus) pass(json, "dof", "df", frame(), color("Scene", MAIN));
-        pass(json, "composite", MAIN, frame(), color("Scene", SCENE), depth, color("Bloom", bloom ? "bs" : MAIN), color("BloomFine", bloom ? "b0" : MAIN),
-                color("Haze", bloom ? "b3" : MAIN), color("Shafts", shafts ? "sa" : MAIN), color("Ao", creases ? "aa" : MAIN), color("Dof", focus ? "df" : MAIN),
+        // what is switched off reads the copy of the scene in its place, as the image being written cannot be read
+        pass(json, "composite", MAIN, frame(), color("Scene", SCENE), depth, color("Bloom", bloom ? "bs" : SCENE), color("BloomFine", bloom ? "b0" : SCENE),
+                color("Haze", bloom ? "b3" : SCENE), color("Shafts", shafts ? "sa" : SCENE), color("Ao", creases ? "aa" : SCENE), color("Dof", focus ? "df" : SCENE),
 
                 "{\"sampler_name\":\"Light\",\"location\":\"" + LightVolume.INPUT + "\",\"width\":" + LightVolume.WIDTH + ",\"height\":" + LightVolume.HEIGHT
                         + ",\"bilinear\":true}", clouds);
         json.setLength(json.length() - 1);
-        builtBloom = bloom;
-        builtShafts = shafts;
-        builtCreases = creases;
-        builtFocus = focus;
+        if (!all) {
+            builtBloom = bloom;
+            builtShafts = shafts;
+            builtCreases = creases;
+            builtFocus = focus;
+        }
         return json.append("]}").toString();
     }
 
-    private static void pass(StringBuilder json, String shader, String output, String uniforms, String... inputs) {
+    static void pass(StringBuilder json, String shader, String output, String uniforms, String... inputs) {
         json.append("{\"vertex_shader\":\"").append(QUAD).append("\",\"fragment_shader\":\"honeydusk:post/").append(shader)
                 .append("\",\"inputs\":[").append(String.join(",", inputs)).append("],\"output\":\"").append(output).append('"');
         if (uniforms != null) json.append(",\"uniforms\":{").append(uniforms).append('}');
         json.append("},");
     }
 
-    private static String color(String sampler, String target) {
+    static String color(String sampler, String target) {
         return "{\"sampler_name\":\"" + sampler + "\",\"target\":\"" + target + "\",\"bilinear\":true}";
     }
 
-    private static String depth(String sampler) {
+    static String depth(String sampler) {
         return "{\"sampler_name\":\"" + sampler + "\",\"target\":\"" + MAIN + "\",\"use_depth_buffer\":true}";
     }
 
@@ -203,9 +220,11 @@ public final class PostShaders {
                 + second + "\",\"type\":\"float\",\"value\":" + secondValue + "}]";
     }
 
-    private static String frame() {
-        var block = new StringBuilder("\"" + FRAME_BLOCK + "\":[");
-        for (int slot = 0; slot < ShaderFrame.SLOTS; slot++) {
+    private static String frame() { return block(FRAME_BLOCK, ShaderFrame.SLOTS); }
+
+    static String block(String name, int slots) {
+        var block = new StringBuilder("\"" + name + "\":[");
+        for (int slot = 0; slot < slots; slot++) {
             block.append("{\"name\":\"Slot").append(slot).append("\",\"type\":\"vec4\",\"value\":[0.0,0.0,0.0,0.0]},");
         }
         block.setLength(block.length() - 1);
@@ -238,10 +257,9 @@ public final class PostShaders {
 
     public interface Chain { List<PostPass> honeydusk$passes(); }
 
-    public static boolean shared(GpuBuffer buffer) { return buffer != null && buffer == frameBuffer; }
+    public static boolean shared(GpuBuffer buffer) { return buffer != null && (buffer == frameBuffer || buffer == PhotoPass.buffer); }
 
     public static void feed(PostChain chain) {
-        if (!((Object) chain instanceof Chain passes)) return;
         if (frameBuffer == null) {
             frameData = ByteBuffer.allocateDirect(ShaderFrame.SLOTS * 16).order(ByteOrder.nativeOrder());
             frameBuffer = Draw.buffer("Honeydusk frame", GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_COPY_DST, ShaderFrame.SLOTS * 16);
@@ -251,13 +269,19 @@ public final class PostShaders {
         FRAME.write(Std140Builder.intoBuffer(frameData));
         frameData.position(0).limit(ShaderFrame.SLOTS * 16);
         RenderSystem.getDevice().createCommandEncoder().writeToBuffer(frameBuffer.slice(), frameData);
+        share(chain, FRAME_BLOCK, frameBuffer);
+    }
+
+    // the passes of a chain read one buffer in place of the ones they were made with
+    static void share(PostChain chain, String block, GpuBuffer shared) {
+        if (!((Object) chain instanceof Chain passes)) return;
         for (var pass : passes.honeydusk$passes()) {
             if (!((Object) pass instanceof Pass uniforms)) continue;
             var buffers = uniforms.honeydusk$uniforms();
-            var own = buffers.get(FRAME_BLOCK);
-            if (own != null && own != frameBuffer) {
+            var own = buffers.get(block);
+            if (own != null && own != shared) {
                 own.close();
-                buffers.put(FRAME_BLOCK, frameBuffer);
+                buffers.put(block, shared);
             }
         }
     }

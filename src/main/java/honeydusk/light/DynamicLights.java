@@ -1,5 +1,6 @@
 package honeydusk.light;
 
+import com.mojang.blaze3d.buffers.Std140Builder;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
@@ -11,34 +12,46 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.monster.Blaze;
 import net.minecraft.world.entity.projectile.hurtingprojectile.AbstractHurtingProjectile;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Vector3f;
 import honeydusk.HoneyduskOptions;
-import honeydusk.render.GroundOcclusion;
+import honeydusk.render.FogReach;
+import honeydusk.visuals.Atmosphere;
 
+// light carried by players, creatures and things: the land takes it in its shader frame by frame, everything else when it is lit
 public final class DynamicLights {
-    // blocks from a source at which its light has faded out
+    // lights the land's shader takes, nearest first
+    public static final int MAX = 16;
+    // what the air and the lights add to the game's shared block of shader values: the light the haze takes and the haze itself, then a count and each light
+    public static final int EXTRA_BYTES = 48 + 16 + MAX * 16;
+    // blocks from a source at which its light has faded out, for what is lit on the processor
     private static final float REACH = 7.5f;
-    // largest squared block distance a source still lights
     private static final int MAX_D2 = 56;
-    // how far around a source its light can change a block face
-    private static final int SPAN = 9;
-    private static final int MAX_SOURCES = 24;
+    private static final int TRACKED = 48;
     private static final double RANGE_SQ = 48.0 * 48.0;
-    private static final int REBUILDS_PER_TICK = 6;
-    private static final int QUEUE_SIZE = 256;
+    // seconds a light takes to come up and to go out
+    private static final float RISE = 0.25f, FALL = 0.45f;
     private static final int[] EMPTY = new int[0];
     // light of a source of each level at each squared distance
     private static final byte[][] FALLOFF = new byte[16][MAX_D2 + 1];
     private static volatile int[] sources = EMPTY;
-    private static final int[] gathered = new int[MAX_SOURCES * 4];
-    private static final long[] queue = new long[QUEUE_SIZE];
-    private static int queueStart;
-    private static int queueCount;
     private static ClientLevel world;
 
+    private static final Entity[] who = new Entity[TRACKED];
+    private static final int[] level = new int[TRACKED];
+    private static final float[] shown = new float[TRACKED];
+    private static final boolean[] seen = new boolean[TRACKED];
+    // what the frame takes, and how far each source lies from the camera, squared
+    private static final float[] place = new float[MAX * 4];
+    private static final double[] away = new double[TRACKED];
+    private static int tracked;
+    private static long lastNanos;
+    private static float reached;
+
     static {
-        for (int level = 0; level < 16; level++) {
+        for (int light = 0; light < 16; light++) {
             for (int distance = 0; distance <= MAX_D2; distance++) {
-                FALLOFF[level][distance] = (byte) Math.max(0, Math.round(level * (1.0f - distance / (REACH * REACH))));
+                FALLOFF[light][distance] = (byte) Math.max(0, Math.round(light * (1.0f - distance / (REACH * REACH))));
             }
         }
     }
@@ -46,90 +59,51 @@ public final class DynamicLights {
     private DynamicLights() {}
 
     public static void tick(Minecraft game) {
-        var level = game.level;
+        var current = game.level;
         var player = game.player;
-        if (level != world) {
-            world = level;
+        if (current != world) {
+            world = current;
             sources = EMPTY;
-            queueCount = 0;
+            tracked = 0;
+            java.util.Arrays.fill(who, null);
         }
-        if (level == null || player == null) return;
+        if (current == null || player == null) return;
+        java.util.Arrays.fill(seen, 0, tracked, false);
         int count = 0;
-        boolean meshed = HoneyduskOptions.dynamicLights();
-        meshed &= !PostLights.active();
-        if (meshed) {
-            for (Entity entity : level.entitiesForRendering()) {
-                if (count >= MAX_SOURCES) break;
+        int[] gathered = new int[TRACKED * 4];
+        float strength = HoneyduskOptions.carriedStrength();
+        if (HoneyduskOptions.dynamicLights()) {
+            for (Entity entity : current.entitiesForRendering()) {
                 if (entity.distanceToSqr(player) > RANGE_SQ) continue;
                 int light = lightOf(entity);
                 if (light <= 0) continue;
-                gathered[count * 4] = Mth.floor(entity.getX());
-                gathered[count * 4 + 1] = Mth.floor(entity.getY() + entity.getBbHeight() * 0.6);
-                gathered[count * 4 + 2] = Mth.floor(entity.getZ());
-                gathered[count * 4 + 3] = light;
-                count++;
-            }
-        }
-        int[] current = sources;
-        if (changed(current, count)) {
-            for (int at = 0; at < current.length; at += 4) {
-                if (!contains(gathered, count * 4, current, at)) enqueue(level, current[at], current[at + 1], current[at + 2]);
-            }
-            for (int at = 0; at < count * 4; at += 4) {
-                if (!contains(current, current.length, gathered, at)) enqueue(level, gathered[at], gathered[at + 1], gathered[at + 2]);
-            }
-            int[] published = count == 0 ? EMPTY : new int[count * 4];
-            System.arraycopy(gathered, 0, published, 0, count * 4);
-            sources = published;
-        }
-        for (int rebuilt = 0; rebuilt < REBUILDS_PER_TICK && queueCount > 0; rebuilt++) {
-            long section = queue[queueStart];
-            queueStart = (queueStart + 1) % QUEUE_SIZE;
-            queueCount--;
-            GroundOcclusion.unchangedBlocks = true;
-            game.levelExtractor.setSectionDirty((int) (section >> 40 & 0xFFFFFL) << 12 >> 12,
-                    (int) (section >> 20 & 0xFFFFFL) << 12 >> 12, (int) (section & 0xFFFFFL) << 12 >> 12);
-            GroundOcclusion.unchangedBlocks = false;
-        }
-    }
-
-    private static boolean changed(int[] current, int count) {
-        if (current.length != count * 4) return true;
-        for (int at = 0; at < current.length; at++) {
-            if (current[at] != gathered[at]) return true;
-        }
-        return false;
-    }
-
-    private static boolean contains(int[] list, int length, int[] of, int at) {
-        for (int index = 0; index < length; index += 4) {
-            if (list[index] == of[at] && list[index + 1] == of[at + 1] && list[index + 2] == of[at + 2]
-                    && list[index + 3] == of[at + 3]) return true;
-        }
-        return false;
-    }
-
-    private static void enqueue(ClientLevel level, int x, int y, int z) {
-        int low = Math.max(level.getMinY(), y - SPAN) >> 4;
-        int high = Math.min(level.getMaxY(), y + SPAN) >> 4;
-        for (int sectionX = x - SPAN >> 4; sectionX <= x + SPAN >> 4; sectionX++) {
-            for (int sectionY = low; sectionY <= high; sectionY++) {
-                for (int sectionZ = z - SPAN >> 4; sectionZ <= z + SPAN >> 4; sectionZ++) {
-                    long key = ((long) sectionX & 0xFFFFFL) << 40 | ((long) sectionY & 0xFFFFFL) << 20 | (long) sectionZ & 0xFFFFFL;
-                    boolean queued = false;
-                    for (int index = 0; index < queueCount; index++) {
-                        if (queue[(queueStart + index) % QUEUE_SIZE] == key) {
-                            queued = true;
-                            break;
-                        }
+                light = Math.max(1, Math.round(light * strength));
+                int slot = -1;
+                for (int index = 0; index < tracked; index++) {
+                    if (who[index] == entity) {
+                        slot = index;
+                        break;
                     }
-                    if (!queued && queueCount < QUEUE_SIZE) {
-                        queue[(queueStart + queueCount) % QUEUE_SIZE] = key;
-                        queueCount++;
-                    }
+                }
+                if (slot < 0) {
+                    if (tracked >= TRACKED) continue;
+                    slot = tracked++;
+                    who[slot] = entity;
+                    shown[slot] = 0.0f;
+                }
+                level[slot] = light;
+                seen[slot] = true;
+                if (count < TRACKED) {
+                    gathered[count * 4] = Mth.floor(entity.getX());
+                    gathered[count * 4 + 1] = Mth.floor(entity.getY() + entity.getBbHeight() * 0.6);
+                    gathered[count * 4 + 2] = Mth.floor(entity.getZ());
+                    gathered[count * 4 + 3] = Math.min(15, light);
+                    count++;
                 }
             }
         }
+        if (count > 0 || sources.length > 0) honeydusk.render.LightSpots.changed();
+        sources = count == 0 ? EMPTY : java.util.Arrays.copyOf(gathered, count * 4);
     }
 
     private static int lightOf(Entity entity) {
@@ -144,6 +118,83 @@ public final class DynamicLights {
 
     private static int stackLight(ItemStack stack) { return stack.isEmpty() ? 0 : HeldLight.of(stack.getItem()); }
 
+    // the land's lights for this frame, each from the camera, with its level eased in and out
+    public static void write(Std140Builder block, Vec3 camera) {
+        long now = honeydusk.Clock.nanos();
+        float seconds = lastNanos == 0L ? 0.016f : Math.min(0.25f, (now - lastNanos) / 1.0e9f);
+        lastNanos = now;
+        float partial = Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(false);
+        for (int slot = 0; slot < tracked; slot++) {
+            boolean here = seen[slot] && who[slot] != null && !who[slot].isRemoved();
+            shown[slot] = here ? Math.min(1.0f, shown[slot] + seconds / RISE) : shown[slot] - seconds / FALL;
+            if (shown[slot] <= 0.0f && !here) {
+                int last = --tracked;
+                who[slot] = who[last];
+                level[slot] = level[last];
+                shown[slot] = shown[last];
+                seen[slot] = seen[last];
+                who[last] = null;
+                slot--;
+            }
+        }
+        java.util.Arrays.fill(place, 0.0f);
+        for (int slot = 0; slot < tracked && camera != null; slot++) away[slot] = who[slot] == null ? Double.MAX_VALUE : who[slot].position().distanceToSqr(camera);
+        int count = 0;
+        float reach = 0.0f;
+        for (; count < MAX && camera != null; count++) {
+            int best = -1;
+            double nearest = Double.MAX_VALUE;
+            for (int slot = 0; slot < tracked; slot++) {
+                if (away[slot] < nearest) {
+                    nearest = away[slot];
+                    best = slot;
+                }
+            }
+            if (best < 0) break;
+            away[best] = Double.MAX_VALUE;
+            var entity = who[best];
+            var at = entity.getPosition(partial);
+            float eased = shown[best] * shown[best] * (3.0f - 2.0f * shown[best]);
+            place[count * 4] = (float) (at.x - camera.x);
+            place[count * 4 + 1] = (float) (at.y + entity.getBbHeight() * 0.6 - camera.y);
+            place[count * 4 + 2] = (float) (at.z - camera.z);
+            place[count * 4 + 3] = level[best] * eased;
+            reach = Math.max(reach, Vector3f.length(place[count * 4], place[count * 4 + 1], place[count * 4 + 2]) + level[best] * eased);
+        }
+        float[] air = Atmosphere.airlight();
+        block.putVec4(air[0], air[1], air[2], air[3]);
+        block.putVec4(Atmosphere.opened(), Atmosphere.nightAir(), Atmosphere.auroraAir(), 0.0f);
+        block.putVec4(FogReach.color(0), FogReach.color(1), FogReach.color(2), FogReach.start());
+        if (honeydusk.budget.Meter.mutes("dynamic-lights")) count = 0;
+        reached = count == 0 ? 0.0f : reach;
+        block.putVec4(count, reach * reach, 0.0f, 0.0f);
+        for (int index = 0; index < MAX; index++) block.putVec4(place[index * 4], place[index * 4 + 1], place[index * 4 + 2], place[index * 4 + 3]);
+    }
+
+    // how far off the land still takes the lights of this frame
+    public static float reach() { return reached; }
+
+    // a creature or a thing takes the light of the carried lights near it, measured from where it is drawn this frame
+    public static int lightUp(int coords, Entity entity, float partial) {
+        if (tracked == 0) return coords;
+        int stored = LightCoordsUtil.block(coords);
+        if (stored >= 15) return coords;
+        double x = Mth.lerp(partial, entity.xo, entity.getX()), y = Mth.lerp(partial, entity.yo, entity.getY()) + entity.getBbHeight() * 0.5;
+        double z = Mth.lerp(partial, entity.zo, entity.getZ());
+        float light = stored;
+        for (int slot = 0; slot < tracked; slot++) {
+            var source = who[slot];
+            if (source == null) continue;
+            double far = Math.sqrt(Mth.lengthSquared(x - Mth.lerp(partial, source.xo, source.getX()),
+                    y - (Mth.lerp(partial, source.yo, source.getY()) + source.getBbHeight() * 0.6), z - Mth.lerp(partial, source.zo, source.getZ())));
+            float eased = shown[slot] * shown[slot] * (3.0f - 2.0f * shown[slot]);
+            light = Math.max(light, (float) (level[slot] * eased - far));
+        }
+        int raised = Math.min(15, Math.round(light));
+        return raised <= stored ? coords : LightCoordsUtil.pack(raised, LightCoordsUtil.sky(coords));
+    }
+
+    // a block lit on the processor, a creature or a thing, takes the light of the sources near it
     public static int raise(int coords, BlockPos pos) {
         int[] current = sources;
         if (current.length == 0) return coords;

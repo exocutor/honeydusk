@@ -1,6 +1,5 @@
 package honeydusk.render;
 
-import honeydusk.HoneyduskOptions;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.biome.Biome;
@@ -13,6 +12,8 @@ public final class WeatherColumns {
     private static ClientLevel world;
 
     private WeatherColumns() {}
+
+    public static void forget() { world = null; }
 
     public static Biome.Precipitation at(ClientLevel level, BlockPos place) {
         if (level != world) {
@@ -28,6 +29,6 @@ public final class WeatherColumns {
             PLACES[slot] = key;
             MOMENTS[slot] = moment;
         }
-        return falls == Biome.Precipitation.RAIN && HoneyduskOptions.slantedRain() ? Biome.Precipitation.NONE : falls;
+        return falls == Biome.Precipitation.RAIN && honeydusk.visuals.Rainfall.falls(level) && !honeydusk.photo.PhotoSky.stillRain() ? Biome.Precipitation.NONE : falls;
     }
 }

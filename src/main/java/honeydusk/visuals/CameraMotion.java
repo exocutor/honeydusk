@@ -22,6 +22,11 @@ public final class CameraMotion {
                 || viewer.isSpectator() || viewer.isPassenger()) {
             lean *= 0.6f;
             dip *= 0.6f;
+            if (viewer != null) {
+                lastYaw = viewer.getYRot();
+                wasOnGround = viewer.onGround();
+                lastFall = 0.0;
+            }
             return;
         }
         float yaw = viewer.getYRot();
@@ -31,7 +36,7 @@ public final class CameraMotion {
         double sideways = -stepX * Math.cos(radians) - stepZ * Math.sin(radians);
         float turned = Mth.wrapDegrees(yaw - lastYaw);
         lastYaw = yaw;
-        float wanted = Mth.clamp((float) (sideways * 0.09) + turned * 0.0012f, -MOST_LEAN, MOST_LEAN);
+        float wanted = Math.clamp((float) (sideways * 0.09) + turned * 0.0012f, -MOST_LEAN, MOST_LEAN);
         lean += (wanted - lean) * 0.22f;
         boolean onGround = viewer.onGround();
         if (onGround && !wasOnGround && lastFall < -0.45) dip = Math.max(dip, Math.min(MOST_DIP, (float) (-lastFall - 0.35) * 0.09f));
@@ -40,7 +45,7 @@ public final class CameraMotion {
         lastFall = viewer.getY() - viewer.yo;
     }
 
-    public static float roll(float partialTick) { return Mth.lerp(partialTick, prevLean, lean); }
+    public static float roll(float partialTick) { return Mth.lerp(partialTick, prevLean, lean) * HoneyduskOptions.cameraStrength(); }
 
-    public static float dip(float partialTick) { return Mth.lerp(partialTick, prevDip, dip); }
+    public static float dip(float partialTick) { return Mth.lerp(partialTick, prevDip, dip) * HoneyduskOptions.cameraStrength(); }
 }

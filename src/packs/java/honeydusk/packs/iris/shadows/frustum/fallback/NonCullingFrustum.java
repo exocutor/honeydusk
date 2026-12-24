@@ -1,0 +1,71 @@
+package honeydusk.packs.iris.shadows.frustum.fallback;
+
+import honeydusk.packs.iris.shadows.frustum.SectionFilter;
+import net.minecraft.client.renderer.culling.Frustum;
+import net.minecraft.world.level.levelgen.structure.BoundingBox;
+import net.minecraft.world.phys.AABB;
+import org.joml.FrustumIntersection;
+import org.joml.Matrix4f;
+import org.joml.Matrix4fc;
+import org.joml.Vector3d;
+
+public class NonCullingFrustum extends Frustum implements SectionFilter {
+	private final Vector3d position = new Vector3d();
+
+	public NonCullingFrustum() {
+		super(new Matrix4f(), new Matrix4f());
+	}
+
+	public NonCullingFrustum(final Matrix4fc modelViewMatrix, final Matrix4f projectionMatrixForCulling) {
+		super(modelViewMatrix, projectionMatrixForCulling);
+	}
+
+	// For Immersive Portals
+	// NB: The shadow culling in Immersive Portals must be disabled, because when Advanced Shadow Frustum Culling
+	//     is not active, we are at a point where we can make no assumptions how the shader pack uses the shadow
+	//     pass beyond what it already tells us. So we cannot use any extra fancy culling methods.
+	public boolean canDetermineInvisible(double minX, double minY, double minZ, double maxX, double maxY, double maxZ) {
+		return false;
+	}
+
+	@Override
+	public boolean isVisible(AABB box) {
+		return true;
+	}
+
+	@Override
+	public int cubeInFrustum(BoundingBox boundingBox) {
+		return FrustumIntersection.INSIDE;
+	}
+
+	@Override
+	public boolean pointInFrustum(double x, double y, double z) {
+		return true;
+	}
+
+	@Override
+	public double getCamX() {
+		return this.position.x;
+	}
+
+	@Override
+	public double getCamY() {
+		return this.position.y;
+	}
+
+	@Override
+	public double getCamZ() {
+		return this.position.z;
+	}
+
+	@Override
+	public void prepare(double d, double e, double f) {
+		super.prepare(d, e, f);
+		this.position.set(d, e, f);
+	}
+
+	@Override
+	public boolean sees(double minX, double minY, double minZ, double maxX, double maxY, double maxZ) {
+		return true;
+	}
+}

@@ -8,7 +8,7 @@ import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import com.mojang.renderpearl.api.commands.RenderPass;
 import com.mojang.renderpearl.api.pipeline.BlendFunction;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
 import java.util.Random;
 import net.minecraft.client.Minecraft;
 import net.minecraft.resources.Identifier;
@@ -16,44 +16,45 @@ import net.minecraft.client.renderer.state.level.SkyRenderState;
 import org.joml.Matrix4f;
 import honeydusk.HoneyduskOptions;
 import honeydusk.render.Draw;
+import honeydusk.render.SkySight;
 
 public final class NightLights {
     // curtains and streaks add their light to the sky and are seen from either side
     private static final RenderPipeline PIPELINE = Draw.pipeline("pipeline/honeydusk_night_lights", "core/position_color",
             Identifier.withDefaultNamespace("core/position_color"), DefaultVertexFormat.POSITION_COLOR, false, BlendFunction.OVERLAY, false, false, false);
-    // the gradient and the horizon's glow lie over the sky as paint, where the other lights add to it
-    private static final RenderPipeline AIR_PIPELINE = Draw.pipeline("pipeline/honeydusk_sky_air", "core/position_color",
-            Identifier.withDefaultNamespace("core/position_color"), DefaultVertexFormat.POSITION_COLOR, false, BlendFunction.TRANSLUCENT, false, false, false);
     private static final int CURTAINS = 4;
     private static final int COLUMNS = 180;
     // a shooting star's tail is drawn in this many steps, its head as a disc of this many rays
-    private static final int STAR_STEPS = 8, STAR_RAYS = 10;
-    private static final int MAX_VERTICES = CURTAINS * (COLUMNS - 1) * 24 + 3 * (2 * STAR_STEPS * 6 + 2 * STAR_RAYS * 3) + 3 * 24 * 3;
+    private static final int STAR_STEPS = 8, STAR_RAYS = 10, STARS = 6;
+    private static final int MAX_VERTICES = CURTAINS * (COLUMNS - 1) * 24 + STARS * (2 * STAR_STEPS * 6 + 2 * STAR_RAYS * 3);
     private static final int VERTEX_SIZE = DefaultVertexFormat.POSITION_COLOR.getVertexSize();
+    private static final ByteBufferBuilder BYTES = new ByteBufferBuilder(MAX_VERTICES * VERTEX_SIZE);
     private static final Random RANDOM = new Random();
     private static GpuBuffer buffer;
     private static GpuBufferSlice transform;
-    // how many of the frame's vertices are the air's, drawn first, and how many there are in all
-    private static int airVertices;
     private static int vertices;
     // how strongly the aurora shows here, eased so crossing into a cold land brings it up slowly
     private static float aurora;
+    private static long auroraAt;
+    private static float glow;
 
     private NightLights() {}
 
+    // how bright the aurora burns in this frame
+    static float glow() { return glow; }
+
     public static void prepare(SkyRenderState sky) {
-        NightSky.prepare(sky.starBrightness);
+        NightSky.prepare(sky.starBrightness, sky.starAngle, sky.sunAngle);
         vertices = 0;
-        airVertices = 0;
+        glow = 0.0f;
         boolean auroras = HoneyduskOptions.aurora();
         boolean shooting = HoneyduskOptions.shootingStars();
-        boolean glow = HoneyduskOptions.skyGlow();
         var game = Minecraft.getInstance();
         var level = game.level;
-        if (level == null || game.player == null || !auroras && !shooting && !glow) return;
+        if (level == null || game.player == null || SkySight.unseen() || !auroras && !shooting) return;
         boolean sunlit = level.dimensionType().hasSkyLight() && sky.skyColor != null;
         if (!sunlit) return;
-        float night = Math.min(1.0f, sky.starBrightness * 2.0f);
+        float night = Atmosphere.dark(sky.starBrightness);
         double time = CLOCK.at(level.getGameTime() + game.getDeltaTracker().getGameTimeDeltaPartialTick(false), game.isPaused());
         long day = (long) Math.floor((time + 12000.0) / 24000.0);
         boolean cold = level.getBiome(game.player.blockPosition()).value().getBaseTemperature() < 0.3f;
@@ -61,32 +62,31 @@ public final class NightLights {
         // an aurora asked for by command comes up in three seconds and goes as slowly as any other
         double asked = time - askedAurora;
         if (asked >= 0.0 && asked < ASKED_AURORA) wanted = 1.0f;
-        aurora += (wanted - aurora) * (asked >= 0.0 && asked < 60.0 ? 0.08f : 0.01f);
-        if (glow) airVertices = airSheet(sky, game.player.getEyeY() < level.getSeaLevel());
-        try (var bytes = new ByteBufferBuilder(MAX_VERTICES * VERTEX_SIZE)) {
-            var builder = Draw.builder(bytes, DefaultVertexFormat.POSITION_COLOR, false);
-            int count = 0;
-            if (glow) count += halos(builder, sky);
-            if (night > 0.01f && auroras && aurora > 0.01f) count += aurora(builder, time, night * aurora * HoneyduskOptions.auroraBrightness());
-            if (night > 0.01f && shooting) count += shootingStars(builder, time, day, night);
-            if (count == 0) return;
-            try (var mesh = builder.buildOrThrow()) {
-                if (buffer == null) {
-                    buffer = Draw.buffer("Honeydusk night lights", GpuBuffer.USAGE_VERTEX | GpuBuffer.USAGE_COPY_DST, MAX_VERTICES * VERTEX_SIZE);
-                }
-                var data = mesh.vertexBuffer();
-                RenderSystem.getDevice().createCommandEncoder().writeToBuffer(buffer.slice(0, data.remaining()), data);
-                vertices = count;
+        long now = honeydusk.Clock.nanos();
+        float seconds = Math.clamp((now - auroraAt) / 1.0e9f, 0.0f, 0.25f);
+        auroraAt = now;
+        aurora += (wanted - aurora) * (1.0f - (float) Math.exp(-seconds * (asked >= 0.0 && asked < 60.0 ? 2.5f : 0.6f)));
+        // the aurora waits for the full dark
+        float deep = smooth(0.68f, 1.0f, night);
+        if (auroras) glow = deep * aurora * HoneyduskOptions.auroraBrightness();
+        if (night <= 0.01f || aurora <= 0.01f && !shooting) return;
+        var builder = Draw.builder(BYTES, DefaultVertexFormat.POSITION_COLOR, false);
+        int count = 0;
+        if (glow > 0.005f) count += aurora(builder, time, glow);
+        if (night > 0.01f && shooting) count += shootingStars(builder, time, day, night);
+        if (count == 0) return;
+        try (var mesh = builder.buildOrThrow()) {
+            if (buffer == null) {
+                buffer = Draw.buffer("Honeydusk night lights", GpuBuffer.USAGE_VERTEX | GpuBuffer.USAGE_COPY_DST, MAX_VERTICES * VERTEX_SIZE);
             }
+            var data = mesh.vertexBuffer();
+            RenderSystem.getDevice().createCommandEncoder().writeToBuffer(buffer.slice(0, data.remaining()), data);
+            vertices = count;
         }
     }
 
     public static void place() {
-        if (vertices > 0 || airVertices > 0) transform = Draw.transform(new Matrix4f(RenderSystem.getModelViewStack()), 1.0f, 1.0f, 1.0f, 1.0f);
-    }
-
-    public static void renderAir(RenderPass pass) {
-        if (airVertices > 0) draw(pass, AIR_PIPELINE, airBuffer, airVertices);
+        if (vertices > 0) transform = Draw.transform(new Matrix4f(RenderSystem.getModelViewStack()), 1.0f, 1.0f, 1.0f, 1.0f);
     }
 
     public static void render(RenderPass pass) {
@@ -99,112 +99,6 @@ public final class NightLights {
         Draw.begin(pass, pipeline, transform);
         Draw.triangles(pass, buffer, VERTEX_SIZE, 0, count);
         pass.popDebugGroup();
-    }
-
-    private static final int RING = 32;
-    private static final int HALO = 24;
-
-    // the most vertices the air's sheet takes
-    private static final int AIR_MOST = 48 * RING * 6;
-    private static final float[] AIR_BUILT = new float[8], AIR_NOW = new float[8];
-    private static GpuBuffer airBuffer;
-    private static int airBuilt = -1;
-
-    private static int airSheet(SkyRenderState sky, boolean deep) {
-        float red = sky.skyColor.x(), green = sky.skyColor.y(), blue = sky.skyColor.z();
-        float bright = Math.max(0.0f, Math.min(1.0f, Math.max(red, Math.max(green, blue)) * 1.6f - 0.35f));
-        AIR_NOW[0] = red * 0.72f;
-        AIR_NOW[1] = Math.min(1.0f, green * 1.32f + 0.1f);
-        AIR_NOW[2] = Math.min(1.0f, blue * 1.03f + 0.04f);
-        AIR_NOW[3] = Math.max(0.0f, 0.75f * bright * sky.rainBrightness * (1.0f - Atmosphere.golden()) * (1.0f - Atmosphere.skyHaze()));
-        AIR_NOW[4] = Atmosphere.fogNow(0);
-        AIR_NOW[5] = Atmosphere.fogNow(1);
-        AIR_NOW[6] = Atmosphere.fogNow(2);
-        AIR_NOW[7] = deep ? 1.0f : 0.0f;
-        boolean same = airBuilt >= 0;
-        for (int at = 0; at < AIR_NOW.length && same; at++) same = Math.abs(AIR_NOW[at] - AIR_BUILT[at]) < 1.0f / 1024.0f;
-        if (same) return airBuilt;
-        try (var bytes = new ByteBufferBuilder(AIR_MOST * VERTEX_SIZE)) {
-            var builder = Draw.builder(bytes, DefaultVertexFormat.POSITION_COLOR, false);
-            int count = air(builder, AIR_NOW, deep);
-            try (var mesh = builder.buildOrThrow()) {
-                if (airBuffer == null) airBuffer = Draw.buffer("Honeydusk sky air", GpuBuffer.USAGE_VERTEX | GpuBuffer.USAGE_COPY_DST, AIR_MOST * VERTEX_SIZE);
-                var data = mesh.vertexBuffer();
-                RenderSystem.getDevice().createCommandEncoder().writeToBuffer(airBuffer.slice(0, data.remaining()), data);
-            }
-            System.arraycopy(AIR_NOW, 0, AIR_BUILT, 0, AIR_NOW.length);
-            airBuilt = count;
-            return count;
-        }
-    }
-
-    private static int air(BufferBuilder builder, float[] paints, boolean deep) {
-        float skyRed = paints[0], skyGreen = paints[1], skyBlue = paints[2], strength = paints[3];
-        float fogRed = paints[4], fogGreen = paints[5], fogBlue = paints[6];
-        float foot = deep ? AIR_DEEP : AIR_FOOT;
-        int count = 0;
-        float low = foot;
-        for (int band = 0; low < AIR_TOP; band++) {
-            float high = band == 0 ? AIR_FOOT + AIR_STEP : Math.min(AIR_TOP, low + AIR_STEP);
-            for (int end = 0; end < 2; end++) {
-                float height = end == 0 ? low : high;
-                float fog = height <= 0.0f ? (deep ? 1.0f : Math.min(1.0f, (height - AIR_FOOT) / (AIR_FULL - AIR_FOOT)))
-                        : height <= 9.0f ? 1.0f - 0.5f * height / 9.0f : Math.max(0.0f, 0.5f * (38.0f - height) / 29.0f);
-                float tint = height < -6.0f ? 0.0f : strength * (AIR_TOP - height) / (AIR_TOP + 6.0f);
-                float under = tint * (1.0f - fog), light = fog + under;
-                boolean lit = light > 0.0001f;
-                AIR[end][0] = lit ? (fogRed * fog + skyRed * under) / light : fogRed;
-                AIR[end][1] = lit ? (fogGreen * fog + skyGreen * under) / light : fogGreen;
-                AIR[end][2] = lit ? (fogBlue * fog + skyBlue * under) / light : fogBlue;
-                AIR[end][3] = light;
-            }
-            count += ring(builder, low, high, AIR[0], AIR[1]);
-            low = high;
-        }
-        return count;
-    }
-
-    private static final float AIR_TOP = 70.0f, AIR_FOOT = -14.0f, AIR_FULL = -6.0f, AIR_DEEP = -100.0f;
-    private static final float AIR_STEP = 2.0f;
-    private static final float[][] AIR = new float[2][4];
-
-    private static int ring(BufferBuilder builder, float low, float high, float[] foot, float[] top) {
-        for (int step = 0; step < RING; step++) {
-            double from = step * Math.PI * 2.0 / RING, to = (step + 1) * Math.PI * 2.0 / RING;
-            float x0 = (float) Math.cos(from) * 100.0f, z0 = (float) Math.sin(from) * 100.0f;
-            float x1 = (float) Math.cos(to) * 100.0f, z1 = (float) Math.sin(to) * 100.0f;
-            builder.addVertex(x0, low, z0).setColor(foot[0], foot[1], foot[2], foot[3]);
-            builder.addVertex(x0, high, z0).setColor(top[0], top[1], top[2], top[3]);
-            builder.addVertex(x1, low, z1).setColor(foot[0], foot[1], foot[2], foot[3]);
-            builder.addVertex(x1, low, z1).setColor(foot[0], foot[1], foot[2], foot[3]);
-            builder.addVertex(x0, high, z0).setColor(top[0], top[1], top[2], top[3]);
-            builder.addVertex(x1, high, z1).setColor(top[0], top[1], top[2], top[3]);
-        }
-        return RING * 6;
-    }
-    private static int halos(BufferBuilder builder, SkyRenderState sky) {
-        float gold = Atmosphere.golden(), clear = sky.rainBrightness;
-        return halo(builder, sky.sunAngle, 70.0f + 60.0f * gold, 1.0f, 0.86f - 0.06f * gold, 0.62f - 0.2f * gold, (0.32f + 0.4f * gold) * clear)
-                + halo(builder, sky.sunAngle, 34.0f + 16.0f * gold, 1.0f, 0.94f, 0.8f - 0.1f * gold, (0.28f + 0.35f * gold) * clear)
-                + halo(builder, sky.moonAngle, 44.0f, 0.66f, 0.74f, 1.0f, clear * (0.08f + 0.5f * sky.starBrightness));
-    }
-
-    private static int halo(BufferBuilder builder, float angle, float radius, float red, float green, float blue, float light) {
-        // the body's direction over the land: it rises in the east and stands overhead at angle zero
-        float dx = (float) -Math.sin(angle), dy = (float) Math.cos(angle);
-        light *= Math.max(0.0f, Math.min(1.0f, (dy + 0.25f) / 0.2f));
-        if (light <= 0.01f) return 0;
-        float cx = dx * 99.0f, cy = dy * 99.0f;
-        float ux = -dy, uy = dx;
-        for (int step = 0; step < HALO; step++) {
-            double from = step * Math.PI * 2.0 / HALO, to = (step + 1) * Math.PI * 2.0 / HALO;
-            float a0 = (float) Math.cos(from) * radius, b0 = (float) Math.sin(from) * radius;
-            float a1 = (float) Math.cos(to) * radius, b1 = (float) Math.sin(to) * radius;
-            builder.addVertex(cx, cy, 0.0f).setColor(red, green, blue, light);
-            builder.addVertex(cx + ux * a0, cy + uy * a0, b0).setColor(red, green, blue, 0.0f);
-            builder.addVertex(cx + ux * a1, cy + uy * a1, b1).setColor(red, green, blue, 0.0f);
-        }
-        return HALO * 3;
     }
 
     private static long hash(long value) {
@@ -222,12 +116,15 @@ public final class NightLights {
 
     private static final float[] CURTAIN_NORTH = {210.0f, 300.0f, 400.0f, 520.0f}, CURTAIN_FOOT = {84.0f, 100.0f, 118.0f, 134.0f},
             CURTAIN_TALL = {170.0f, 195.0f, 220.0f, 240.0f}, CURTAIN_LIGHT = {1.0f, 0.78f, 0.58f, 0.42f};
+    // how wide a curtain fades out towards its folds, as a turn of the eye
+    private static final double FOLD_FADE = 0.2;
     private static final float[] ROW_HEIGHT = {-0.05f, 0.03f, 0.3f, 0.66f, 1.0f}, ROW_LIGHT = {0.0f, 1.0f, 0.64f, 0.36f, 0.0f};
     private static final float[][] ROW_COLOR = {{0.95f, 0.38f, 0.62f}, {0.34f, 1.0f, 0.52f}, {0.2f, 0.95f, 0.62f}, {0.3f, 0.56f, 1.0f}, {0.74f, 0.32f, 0.96f}};
 
     private static int aurora(BufferBuilder builder, double time, float strength) {
         var rows = new float[COLUMNS][ROW_HEIGHT.length][3];
         var glow = new float[COLUMNS];
+        double[] azimuth = new double[COLUMNS], open = new double[COLUMNS];
         int count = 0;
         for (int curtain = 0; curtain < CURTAINS; curtain++) {
             float north = CURTAIN_NORTH[curtain], footHeight = CURTAIN_FOOT[curtain], tall = CURTAIN_TALL[curtain];
@@ -236,10 +133,11 @@ public final class NightLights {
                 double east = (along * 2.0 - 1.0) * 430.0 + Math.sin(time * 0.0011 + curtain * 2.1) * 26.0;
                 double away = north + Math.sin(along * 8.5 + time * 0.0042 + curtain * 2.3) * 46.0
                         + Math.sin(along * 21.0 - time * 0.0069 + curtain * 1.1) * 19.0 + Math.sin(along * 57.0 + time * 0.011 + curtain * 3.7) * 7.0;
+                azimuth[column] = Math.atan2(east, away);
                 double ray = 0.5 + 0.5 * Math.sin(along * 151.0 + time * 0.021 + curtain * 1.7) * Math.sin(along * 89.0 - time * 0.013 + curtain * 0.6);
                 double patch = 0.5 + 0.5 * Math.sin(along * 5.3 + time * 0.0031 + curtain * 1.3);
                 double wave = 0.72 + 0.28 * Math.sin(along * 3.1 - time * 0.019 + curtain * 0.9);
-                double ends = Math.pow(Math.sin(along * Math.PI), 0.6);
+                double ends = 1.0 - smooth(0.4f, 0.92f, (float) (Math.abs(azimuth[column]) / Math.atan(430.0 / north)));
                 glow[column] = (float) (strength * CURTAIN_LIGHT[curtain] * (0.3 + 0.7 * patch) * (0.5 + 0.5 * ray) * wave * ends);
                 double top = tall * (0.55 + 0.45 * ray) * (0.75 + 0.25 * patch);
                 for (int row = 0; row < ROW_HEIGHT.length; row++) {
@@ -250,6 +148,15 @@ public final class NightLights {
                     rows[column][row][2] = (float) (-away / far * 100.0);
                 }
             }
+            // a fold seen edge-on would crowd into a hard bright line, so the light goes out towards it over a stretch of sky
+            for (int column = 0; column < COLUMNS; column++) {
+                int before = Math.max(0, column - 1), after = Math.min(COLUMNS - 1, column + 1);
+                double flat = Math.atan((after * 2.0 / (COLUMNS - 1.0) - 1.0) * 430.0 / north) - Math.atan((before * 2.0 / (COLUMNS - 1.0) - 1.0) * 430.0 / north);
+                open[column] = Math.clamp(((azimuth[after] - azimuth[before]) / flat - 0.05) / 0.7, 0.0, 1.0);
+            }
+            for (int column = 1; column < COLUMNS; column++) open[column] = Math.min(open[column], open[column - 1] + Math.abs(azimuth[column] - azimuth[column - 1]) / FOLD_FADE);
+            for (int column = COLUMNS - 2; column >= 0; column--) open[column] = Math.min(open[column], open[column + 1] + Math.abs(azimuth[column] - azimuth[column + 1]) / FOLD_FADE);
+            for (int column = 0; column < COLUMNS; column++) glow[column] *= smooth(0.0f, 1.0f, (float) open[column]);
             for (int column = 0; column + 1 < COLUMNS; column++) {
                 int next = column + 1;
                 if (glow[column] <= 0.003f && glow[next] <= 0.003f) continue;
@@ -290,10 +197,11 @@ public final class NightLights {
 
     private static int shootingStars(BufferBuilder builder, double time, long day, float night) {
         boolean shower = hash(day * 13L + 1L) % 4L == 0L;
-        int slotTicks = shower ? 40 : 240;
+        int slotTicks = Math.max(20, Math.round((shower ? 40 : 240) / HoneyduskOptions.meteorRate()));
         long slot = (long) Math.floor(time / slotTicks);
         int count = 0;
-        for (long current = slot - 1L; current <= slot; current++) {
+        // back to the oldest that may still be flying
+        for (long current = slot - 1L - 61 / slotTicks; current <= slot; current++) {
             RANDOM.setSeed(hash(current * 31L + 17L));
             if (RANDOM.nextFloat() > (shower ? 0.8f : 0.6f)) continue;
             double start = current * (double) slotTicks + RANDOM.nextInt(slotTicks);

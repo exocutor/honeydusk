@@ -12,3 +12,8 @@ honeydusk/mixin/EntityPaceReadyMixin.java
 honeydusk/mixin/EntityPaceItemNodeMixin.java
 honeydusk/mixin/EntityPaceItemMixin.java
 honeydusk/mixin/EntityPaceDrawMixin.java
+honeydusk/mixin/EntityPaceBlockModelMixin.java
+honeydusk/mixin/EntityPaceBlockModelNodeMixin.java
+honeydusk/mixin/EntityPaceTextMixin.java
+honeydusk/mixin/EntityPaceTextNodeMixin.java
+honeydusk/render/PosedText.java

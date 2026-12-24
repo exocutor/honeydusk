@@ -39,9 +39,11 @@ public final class Waves {
         }
     }
 
+    public static boolean moving() { return moving; }
+
     public static float lift(double worldX, double worldZ, float far) {
         if (!moving) return 0.0f;
-        float near = 1.0f - Mth.clamp((far - 20.0f) / 24.0f, 0.0f, 1.0f);
+        float near = 1.0f - Math.clamp((far - 20.0f) / 24.0f, 0.0f, 1.0f);
         near = 1.0f - (1.0f - near) * (1.0f - near) * (3.0f - 2.0f * (1.0f - near));
         if (near <= 0.0f) return 0.0f;
         int x = Mth.floor(worldX * FINE) & STEPS - 1, z = Mth.floor(worldZ * FINE) & STEPS - 1;

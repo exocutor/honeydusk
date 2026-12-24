@@ -13,8 +13,9 @@ public final class SectionCulling {
     public static ObjectListIterator<RenderSection> shown(ObjectArrayList<RenderSection> visible) {
         SHOWN.clear();
         var camera = Minecraft.getInstance().gameRenderer.mainCamera().position();
-        var hidden = GroundOcclusion.hidden();
+        var hidden = GroundOcclusion.hidden(camera.x, camera.y, camera.z);
         var collector = GroundOcclusion.collector(camera.x, camera.y, camera.z);
+        double covered = hidden == null ? 0.0 : GroundOcclusion.reach(visible, camera.x, camera.y, camera.z);
         long signature = 0;
         for (int section = 0; section < visible.size(); section++) {
             var renderSection = visible.get(section);
@@ -28,7 +29,7 @@ public final class SectionCulling {
                 collector.add(bounds);
                 collector.add(index);
             }
-            if (hidden != null && index < hidden.length && hidden[index] == place) continue;
+            if (hidden != null && index < hidden.length && hidden[index] == place && GroundOcclusion.apart(origin, camera.x, camera.y, camera.z) < covered) continue;
             if (FogReach.hides((float) (camera.x - origin.getX()), (float) (camera.y - origin.getY()), (float) (camera.z - origin.getZ()), bounds)) continue;
             SHOWN.add(renderSection);
         }

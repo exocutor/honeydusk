@@ -111,7 +111,7 @@ public final class Author {
         float turn = clicked && since < LEAP ? 360.0f * air * air * (3.0f - 2.0f * air) : 0.0f;
         int hop = Math.round(aloft * (clicked ? 26.0f : 14.0f));
         foot -= hop;
-        lean = Mth.clamp((mouseX - middle) / 700.0f, -0.07f, 0.07f);
+        lean = Math.clamp((mouseX - middle) / 700.0f, -0.07f, 0.07f);
         var model = Figure.model();
         pose(model, mouseX - middle, mouseY - (foot - TALL), sag);
         float sway = Mth.sin(stood * 1.3f) * 4.0f * (1.0f - sag);
@@ -145,7 +145,6 @@ public final class Author {
         var pose = graphics.pose();
         pose.pushMatrix();
         pose.translate(middle, bottom + 5);
-        pose.rotate(Mth.sin(stood * 1.9f) * 0.012f);
         pose.scale(size, size);
         pose.translate(-middle, -(bottom + 5));
         // a cream plate, its tail running down to the figure's head
@@ -180,8 +179,8 @@ public final class Author {
         hand.zRot = 0.06f + (2.29f + 0.32f * wave) * raised;
         hand.xRot = -0.15f * raised;
         other.zRot = -0.06f - 0.02f * Mth.sin(stood * 1.7f);
-        head.yRot = Mth.clamp(pointerAcross / 260.0f, -0.6f, 0.6f) * (1.0f - sag);
-        head.xRot = Mth.clamp(pointerDown / 320.0f, -0.35f, 0.35f) * (1.0f - sag);
+        head.yRot = Math.clamp(pointerAcross / 260.0f, -0.6f, 0.6f) * (1.0f - sag);
+        head.xRot = Math.clamp(pointerDown / 320.0f, -0.35f, 0.35f) * (1.0f - sag);
         head.zRot = 0.07f * Mth.sin(stood * 2.2f) * (1.0f - sag);
         // a head a size too large, as in a cartoon, it nods along while the figure speaks
         head.xScale = head.yScale = head.zScale = 1.22f;

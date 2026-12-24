@@ -32,6 +32,9 @@ public final class TranslucentFaces {
         cameraKnown = true;
     }
 
+    // with the faces drawn in any order none is left out
+    static void unknown() { cameraKnown = false; }
+
     public static int awayFrom(double x, double y, double z) {
         int groups = 0;
         if (y < -1.0) groups |= 1 << FaceCulling.UP;
@@ -47,14 +50,11 @@ public final class TranslucentFaces {
         if (!HoneyduskOptions.translucentFaceCulling() || results == null) return;
         var mesh = results.renderedLayers.get(ChunkSectionLayer.TRANSLUCENT);
         if (mesh == null || !((Object) results.transparencyState instanceof Sorted sorted)) return;
-        var state = mesh.drawState();
-        var layout = BlockVertices.of(state.format());
-        if (layout == null || state.vertexCount() % 4 != 0) return;
-        var buffer = mesh.vertexBuffer().duplicate().order(ByteOrder.nativeOrder());
-        int quads = state.vertexCount() / 4, stride = layout.stride(), base = buffer.position() + layout.position();
-        if (buffer.remaining() < quads * 4 * stride) return;
-        byte[] facings = new byte[quads];
-        for (int quad = 0; quad < quads; quad++) facings[quad] = (byte) FaceCulling.facing(buffer, base + quad * 4 * stride, stride);
+        var faces = Faces.of(mesh, ChunkSectionLayer.TRANSLUCENT);
+        if (faces == null) return;
+        byte[] facings = new byte[faces.count];
+        var directions = new FaceCulling.Directions(faces);
+        for (int quad = 0; quad < facings.length; quad++) facings[quad] = (byte) directions.of(quad);
         sorted.honeydusk$facings(facings, BlockPos.asLong(section.minBlockX(), section.minBlockY(), section.minBlockZ()));
         var indices = mesh.indexBuffer();
         if (indices != null) leaveOut(indices, results.transparencyState);

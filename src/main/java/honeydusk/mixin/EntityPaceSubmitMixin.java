@@ -34,10 +34,10 @@ abstract class EntityPaceSubmitMixin {
         }
     }
 
-    @Inject(require = 1, method = "executeSolid", at = @At(value = "INVOKE", shift = At.Shift.AFTER,
+    @Redirect(require = 1, method = "executeSolid", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/renderer/feature/FeatureRenderDispatcher$PreparedFrame;executeSolid(Lcom/mojang/renderpearl/api/commands/RenderPass;)V"))
-    private void honeydusk$draw(net.minecraft.client.renderer.chunk.ChunkSectionsToRender sections, net.minecraft.client.renderer.feature.FeatureRenderDispatcher.PreparedFrame features,
-                                com.mojang.renderpearl.api.commands.RenderPass pass, CallbackInfo info) {
+    private void honeydusk$draw(net.minecraft.client.renderer.feature.FeatureRenderDispatcher.PreparedFrame features, com.mojang.renderpearl.api.commands.RenderPass pass) {
+        features.executeSolid(pass);
         EntityPace.draw(pass);
     }
 

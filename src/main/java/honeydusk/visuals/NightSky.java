@@ -9,9 +9,10 @@ import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import com.mojang.renderpearl.api.commands.RenderPass;
 import com.mojang.renderpearl.api.pipeline.BlendFunction;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
 import java.util.Random;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.SkyRenderer;
+import net.minecraft.client.renderer.pipeline.RenderPipelines;
 import net.minecraft.resources.Identifier;
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
@@ -37,6 +38,7 @@ public final class NightSky {
     private static final float[] BRIGHT_STARS = new float[BRIGHT * 9];
     private static final int BRIGHT_VERTEX = DefaultVertexFormat.POSITION_COLOR.getVertexSize();
     private static final int BRIGHT_VERTICES = BRIGHT * (2 * RAYS * 3 + 4 * 3);
+    private static final ByteBufferBuilder BYTES = new ByteBufferBuilder(BRIGHT_VERTICES * BRIGHT_VERTEX);
     // the bright stars add their light to the sky
     private static final RenderPipeline BRIGHT_PIPELINE = Draw.pipeline("pipeline/honeydusk_bright_stars", "core/position_color",
             Identifier.withDefaultNamespace("core/position_color"), DefaultVertexFormat.POSITION_COLOR, false, BlendFunction.OVERLAY, false, false, false);
@@ -52,43 +54,53 @@ public final class NightSky {
         if (buffers == null) buffers = build();
         var modelView = new Matrix4f(RenderSystem.getModelViewStack()).mul(pose.last().pose());
         float time = ticks();
-        float night = Math.min(1.0f, brightness * 2.0f) * HoneyduskOptions.starBrightness();
+        float dark = Atmosphere.dark(brightness), most = HoneyduskOptions.starBrightness();
         for (int set = 0; set < SETS; set++) {
             int tintAt = tintOf(set);
             float twinkle = tintAt == BAND ? 0.72f + 0.08f * (float) Math.sin(time * 0.011f + set * 2.9f)
                     : 0.82f + 0.18f * (float) (Math.sin(time * (0.043f + set * 0.0071f) + set * 2.1f) * Math.sin(time * (0.017f + set * 0.0037f) + set * 0.7f));
-            float light = night * twinkle;
+            // the field fills from its larger stars down, and the band across the sky comes last
+            float light = most * twinkle * (tintAt == BAND ? smooth(0.72f, 1.0f, dark) : smooth(0.3f + 0.14f * (set % PACES), 0.56f + 0.14f * (set % PACES), dark));
             var tint = TINTS[tintAt];
             TRANSFORMS[set] = Draw.transform(modelView, tint[0] * light, tint[1] * light, tint[2] * light, light);
         }
-        brightTransform = Draw.transform(modelView, night, night, night, night);
+        brightTransform = Draw.transform(modelView, most, most, most, most);
     }
 
-    public static void prepare(float brightness) {
+    public static void prepare(float brightness, float starTurn, float sunTurn) {
         brightVertices = 0;
         if (!HoneyduskOptions.starrySky() || brightness <= 0.005f) return;
         if (buffers == null) buffers = build();
-        float time = ticks();
-        try (var bytes = new ByteBufferBuilder(BRIGHT_VERTICES * BRIGHT_VERTEX)) {
-            var builder = Draw.builder(bytes, DefaultVertexFormat.POSITION_COLOR, false);
-            int count = 0;
-            for (int star = 0; star < BRIGHT; star++) count += bright(builder, star, time);
-            try (var mesh = builder.buildOrThrow()) {
-                if (brightBuffer == null) {
-                    brightBuffer = Draw.buffer("Honeydusk bright stars", GpuBuffer.USAGE_VERTEX | GpuBuffer.USAGE_COPY_DST, BRIGHT_VERTICES * BRIGHT_VERTEX);
-                }
-                var data = mesh.vertexBuffer();
-                RenderSystem.getDevice().createCommandEncoder().writeToBuffer(brightBuffer.slice(0, data.remaining()), data);
-                brightVertices = count;
+        float time = ticks(), dark = Atmosphere.dark(brightness);
+        float cos = (float) Math.cos(starTurn), sin = (float) Math.sin(starTurn), sunEast = (float) -Math.sin(sunTurn), sunUp = (float) Math.cos(sunTurn);
+        var builder = Draw.builder(BYTES, DefaultVertexFormat.POSITION_COLOR, false);
+        int count = 0;
+        for (int star = 0; star < BRIGHT; star++) {
+            // the largest come out first, high up and away from the sun before the others
+            int at = star * 9;
+            float up = BRIGHT_STARS[at + 1] * cos - BRIGHT_STARS[at + 2] * sin, east = -(BRIGHT_STARS[at + 1] * sin + BRIGHT_STARS[at + 2] * cos);
+            float waits = 0.04f + 0.44f * (1.2f - BRIGHT_STARS[at + 6]) / 0.7f + 0.18f * (1.0f - Math.max(0.0f, up)) + 0.2f * Math.max(0.0f, east * sunEast + up * sunUp);
+            float out = smooth(waits, waits + 0.12f, dark);
+            if (out > 0.004f && up > -0.1f) count += bright(builder, star, time, out);
+        }
+        if (count == 0) return;
+        try (var mesh = builder.buildOrThrow()) {
+            if (brightBuffer == null) {
+                brightBuffer = Draw.buffer("Honeydusk bright stars", GpuBuffer.USAGE_VERTEX | GpuBuffer.USAGE_COPY_DST, BRIGHT_VERTICES * BRIGHT_VERTEX);
             }
+            var data = mesh.vertexBuffer();
+            RenderSystem.getDevice().createCommandEncoder().writeToBuffer(brightBuffer.slice(0, data.remaining()), data);
+            brightVertices = count;
         }
     }
+
+    private static RenderPipeline stars() { return RenderPipelines.sky(new RenderPipelines.SkyParameters(SkyRenderer.SkyElement.STARS)); }
 
     public static void renderStars(RenderPass pass) {
         if (buffers == null || TRANSFORMS[0] == null) return;
         pass.pushDebugGroup(() -> "Honeydusk stars");
         for (int set = 0; set < SETS; set++) {
-            Draw.begin(pass, RenderPipelines.STARS, TRANSFORMS[set]);
+            Draw.begin(pass, stars(), TRANSFORMS[set]);
             Draw.quads(pass, buffers[set], VERTEX_SIZE, COUNTS[set]);
         }
         if (brightVertices > 0 && brightBuffer != null && brightTransform != null) {
@@ -98,14 +110,16 @@ public final class NightSky {
         pass.popDebugGroup();
     }
 
-    private static int bright(BufferBuilder builder, int star, float time) {
+    private static int bright(BufferBuilder builder, int star, float time, float out) {
         int at = star * 9;
         float x = BRIGHT_STARS[at], y = BRIGHT_STARS[at + 1], z = BRIGHT_STARS[at + 2];
         float red = BRIGHT_STARS[at + 3], green = BRIGHT_STARS[at + 4], blue = BRIGHT_STARS[at + 5];
         float size = BRIGHT_STARS[at + 6], pace = BRIGHT_STARS[at + 7], moment = BRIGHT_STARS[at + 8];
         float tremble = (float) (Math.sin(time * pace + moment) * 0.5 + Math.sin(time * pace * 2.7 + moment * 3.1) * 0.5);
         float flash = (float) Math.pow(Math.max(0.0, Math.sin(time * pace * 0.31 + moment * 1.7)), 12.0);
-        float light = Math.min(1.0f, 0.72f + 0.2f * tremble + 0.5f * flash);
+        // a star flares as it kindles
+        flash = Math.min(1.0f, flash + 2.4f * out * (1.0f - out));
+        float light = out * Math.min(1.0f, 0.72f + 0.2f * tremble + 0.5f * flash);
         // two directions across the line of sight: one level, one upright
         float levelLength = (float) Math.sqrt(x * x + z * z);
         float ax, ay = 0.0f, az;
@@ -197,7 +211,7 @@ public final class NightSky {
                     y = (float) random.nextGaussian();
                     z = (float) random.nextGaussian();
                     // nearly all are pinpricks, the bright stars are drawn apart from the field
-                    float chance = random.nextFloat();
+                    float chance = 1.0f - (set % PACES + random.nextFloat()) / PACES;
                     size = 0.11f + chance * chance * chance * 0.2f;
                 }
                 var center = new Vector3f(x, y, z);
@@ -213,6 +227,11 @@ public final class NightSky {
                 return RenderSystem.getDevice().createBuffer(() -> "Honeydusk stars " + set, GpuBuffer.USAGE_VERTEX, mesh.vertexBuffer());
             }
         }
+    }
+
+    private static float smooth(float low, float high, float value) {
+        float share = Math.clamp((value - low) / (high - low), 0.0f, 1.0f);
+        return share * share * (3.0f - 2.0f * share);
     }
 
     private static float ticks() { return (float) (honeydusk.Clock.millis() % 2000000L / 50.0); }

@@ -26,7 +26,7 @@ abstract class PostBlendMixin {
     }
 
     @ModifyArg(method = "createPass", at = @At(value = "INVOKE",
-            target = "Lcom/mojang/renderpearl/api/pipeline/RenderPipeline$Builder;withColorTargetState(Lcom/mojang/renderpearl/api/pipeline/ColorTargetState;)Lcom/mojang/renderpearl/api/pipeline/RenderPipeline$Builder;"))
+            target = "Lcom/mojang/blaze3d/pipeline/RenderPipeline$Builder;withColorTargetState(Lcom/mojang/renderpearl/api/pipeline/ColorTargetState;)Lcom/mojang/blaze3d/pipeline/RenderPipeline$Builder;"))
     private static ColorTargetState honeydusk$blend(ColorTargetState state) {
         return honeydusk$multiplied ? honeydusk$MULTIPLY : state;
     }

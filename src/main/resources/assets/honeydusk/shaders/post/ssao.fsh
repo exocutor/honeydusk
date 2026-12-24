@@ -21,6 +21,12 @@ vec3 viewAt(vec2 uv) {
     return viewAt(uv, texture(SceneDepthSampler, uv).r);
 }
 
+// the distance goes along with the shading in two channels, so that the blur reads one image
+vec3 withDepth(float ao, float d) {
+    float near = sqrt(clamp(linearDepth(d) / 1024.0, 0.0, 1.0)) * 255.0;
+    return vec3(ao, floor(near) / 255.0, fract(near));
+}
+
 void main() {
     // no shading while creases are left plain
     if (Passes.z < 0.5) {
@@ -30,7 +36,7 @@ void main() {
     float d = texture(SceneDepthSampler, texCoord).r;
     // nothing is shaded in lava, where nothing shows through it
     if (isSky(d) || Looks.w > 1.5) {
-        fragColor = vec4(1.0);
+        fragColor = vec4(withDepth(1.0, d), 1.0);
         return;
     }
 
@@ -39,7 +45,7 @@ void main() {
     float span = RADIUS * Proj.x * 0.5 / (-p.z * texel.x);
     float shown = smoothstep(1.0, 3.0, span) * (1.0 - smoothstep(TimeFog.y * 0.45, TimeFog.y * 0.8, -p.z));
     if (shown <= 0.0) {
-        fragColor = vec4(1.0);
+        fragColor = vec4(withDepth(1.0, d), 1.0);
         return;
     }
     vec2 sx = vec2(texel.x * 2.0, 0.0);
@@ -66,5 +72,5 @@ void main() {
     }
 
     float ao = mix(1.0, clamp(1.0 - STRENGTH * occ / 6.0, 0.0, 1.0), shown);
-    fragColor = vec4(ao, ao, ao, 1.0);
+    fragColor = vec4(withDepth(ao, d), 1.0);
 }

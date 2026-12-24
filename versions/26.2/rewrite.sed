@@ -28,6 +28,8 @@ s/com\.mojang\.renderpearl\.api\.textures\.GpuTextureView\b/com.mojang.blaze3d.t
 s/com\.mojang\.renderpearl\.api\.vertex\.VertexFormat\b/com.mojang.blaze3d.vertex.VertexFormat/g
 s/com\.mojang\.renderpearl\.api\.pipeline\.BlendFactor\b/com.mojang.blaze3d.platform.BlendFactor/g
 s/com\.mojang\.renderpearl\.backend\.opengl/com.mojang.blaze3d.opengl/g
+s/uploader\.setUniform("ChunkSection"/uploader.upload("ChunkSection"/
+s#Lcom/mojang/renderpearl/api/device/GpuDevice;#Lcom/mojang/blaze3d/systems/GpuDevice;#g
 s#com/mojang/renderpearl/backend/opengl#com/mojang/blaze3d/opengl#g
 s/import net\.minecraft\.client\.renderer\.DynamicGpuData\.IndexedDraw;/import honeydusk.render.IndexedDraw;/
 s/import net\.minecraft\.client\.renderer\.DynamicGpuData\.ChunkSectionInfo;/import honeydusk.render.ChunkSectionInfo;/
@@ -48,9 +50,28 @@ s/submit\.uvMapping()/submit.sprite()/g
 /^    @Override$/{N;/setUv3/d}
 s/IILnet\/minecraft\/resources\/Identifier;Z)V"))/IILnet\/minecraft\/resources\/Identifier;)V"))/
 s/setTooltipForNextFrame(font, lines, image, x, y, style, focused)/setTooltipForNextFrame(font, lines, image, x, y, style)/
+s/(graphics, font, lines, image, stack, x, y, style, focused)/(graphics, font, lines, image, stack, x, y, style)/
+s/int\.class, int\.class, Identifier\.class, boolean\.class)/int.class, int.class, Identifier.class)/
 s/^\( *\)Identifier style, boolean focused) {/\1Identifier style) { boolean focused = false;/
 s/ExecuteInfo(pool\.buffer, null, indices\.type(), 0, 0, pool\.end \/ 4 \* 6, PrimitiveTopology\.QUADS), pass)/ExecuteInfo(pool.buffer, indices.getBuffer(pool.end \/ 4 * 6), indices.type(), 0, 0, pool.end \/ 4 * 6))/
 s/SpriteGetter;I)V"))/SpriteGetter;ILnet\/minecraft\/client\/renderer\/feature\/ModelFeatureRenderer$CrumblingOverlay;)V"))/
 /method = "executeSolid"/,/^    }$/d
 s/method = "setupDraw"/method = "trySetup"/
 s/\bpose\.rotate(Axis\.\([XYZ]P\), \(.*\));$/pose.mulPose(Axis.\1.rotation(\2));/
+s#Lcom/mojang/renderpearl/api/pipeline/RenderPipeline;#Lcom/mojang/blaze3d/pipeline/RenderPipeline;#g
+s/com\.mojang\.blaze3d\.Blaze3D\.openPath(/net.minecraft.util.Util.getPlatform().openPath(/
+s/^\( *\)renderer\.render();/\1renderer.render(delta, true);/
+s#Lcom/mojang/renderpearl/api/buffers/GpuBufferSlice;#Lcom/mojang/blaze3d/buffers/GpuBufferSlice;#g
+s#com/mojang/renderpearl/api/pipeline/RenderPipeline\$Builder#com/mojang/blaze3d/pipeline/RenderPipeline$Builder#g
+s/((ItemQuads) given\[6\])\.all()/(java.util.List<BakedQuad>) given[6]/
+/import net\.minecraft\.client\.resources\.model\.geometry\.ItemQuads;/d
+s/MANY_DRAWS = true/MANY_DRAWS = false/
+s/getText(SignTextSlot\.FRONT)/getFrontText()/g
+s/getText(SignTextSlot\.BACK)/getBackText()/g
+/import net\.minecraft\.world\.level\.block\.entity\.SignTextSlot;/d
+s/private static TextFeatureRenderer\.Content\.Text written(.*/private static TextFeatureRenderer.Submit written(TextFeatureRenderer.Submit submit) { return submit; }/
+s/com\.mojang\.renderpearl\.api\.commands\.GpuFence\b/com.mojang.blaze3d.buffers.GpuFence/g
+s/com\.mojang\.renderpearl\.api\.commands\.GpuQueryPool\b/com.mojang.blaze3d.systems.GpuQueryPool/g
+s#Lcom/mojang/renderpearl/api/commands/CommandEncoder;submit()V#Lcom/mojang/blaze3d/systems/CommandEncoder;submit()V#g
+s#pollEvents(Lcom/mojang/blaze3d/platform/SDLEventHandler;)V#pollEvents()V#
+s#Lcom/mojang/renderpearl/api/device/GpuSurface;#Lcom/mojang/blaze3d/systems/GpuSurface;#g

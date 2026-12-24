@@ -1,16 +1,12 @@
 package honeydusk.light;
 
 import com.mojang.blaze3d.platform.NativeImage;
-import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.renderpearl.api.GpuFormat;
-import com.mojang.renderpearl.api.textures.FilterMode;
-import com.mojang.renderpearl.api.textures.GpuTexture;
 import honeydusk.HoneyduskOptions;
+import honeydusk.render.Picture;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import java.util.concurrent.CompletableFuture;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.renderer.texture.AbstractTexture;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.block.state.BlockState;
@@ -18,8 +14,9 @@ import net.minecraft.world.level.block.state.BlockState;
 public final class LightVolume {
     // cells along x and z, and along y, blocks to a cell
     public static final int ACROSS = 64, UP = 32, CELL = 2;
-    // the layers lie in the texture eight to a row
-    public static final int WIDTH = ACROSS * 8, HEIGHT = ACROSS * (UP / 8);
+    // the layers lie in the texture eight to a row, each with a border of the cells across its far edge, so colours blend over the edge
+    private static final int LAYER = ACROSS + 2;
+    public static final int WIDTH = LAYER * 8, HEIGHT = LAYER * (UP / 8);
     public static final String INPUT = "honeydusk:light_volume";
     private static final Identifier TEXTURE = Identifier.fromNamespaceAndPath("honeydusk", "textures/effect/light_volume.png");
     private static final int TICKS_BETWEEN = 6;
@@ -37,21 +34,11 @@ public final class LightVolume {
     private static volatile boolean working;
     // whether the last look around found any lamp at all, with none, the frame has no colours to read
     private static volatile boolean lit;
-    private static Texture texture;
+    private static Picture texture;
     private static final NativeImage[] images = new NativeImage[2];
     private static int turn;
 
     private LightVolume() {}
-
-    private static final class Texture extends AbstractTexture {
-        Texture() {
-            var device = RenderSystem.getDevice();
-            texture = device.createTexture(() -> "Honeydusk light volume", GpuTexture.USAGE_TEXTURE_BINDING | GpuTexture.USAGE_COPY_DST,
-                    GpuFormat.RGBA8_UNORM, WIDTH, HEIGHT, 1, 1);
-            textureView = device.createTextureView(texture);
-            sampler = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR);
-        }
-    }
 
     public static boolean on() { return HoneyduskOptions.shaders() && HoneyduskOptions.coloredLight(); }
 
@@ -100,14 +87,15 @@ public final class LightVolume {
         working = true;
         CompletableFuture.runAsync(() -> {
             try {
-                found = scan(sections);
+                found = scan(sections, middleX * CELL, middleY * CELL, middleZ * CELL);
             } catch (RuntimeException changedUnderfoot) {
                 working = false;
             }
         });
     }
 
-    private static Long2ObjectOpenHashMap<float[]> scan(java.util.List<Held> sections) {
+    // places are counted from the corner of the middle cell, where a float is exact however far out the world is
+    private static Long2ObjectOpenHashMap<float[]> scan(java.util.List<Held> sections, int fromX, int fromY, int fromZ) {
         var lamps = new Long2ObjectOpenHashMap<float[]>();
         for (var held : sections) {
             var section = held.section;
@@ -123,9 +111,9 @@ public final class LightVolume {
                                 | (long) (Math.floorDiv(worldZ, CLUSTER) & 0xFFFFF);
                         var lamp = lamps.get(cell);
                         if (lamp == null) lamps.put(cell, lamp = new float[9]);
-                        lamp[0] += worldX + 0.5f;
-                        lamp[1] += worldY + 0.5f;
-                        lamp[2] += worldZ + 0.5f;
+                        lamp[0] += worldX - fromX + 0.5f;
+                        lamp[1] += worldY - fromY + 0.5f;
+                        lamp[2] += worldZ - fromZ + 0.5f;
                         lamp[3] = Math.max(lamp[3], light);
                         lamp[7] += 1.0f;
                         if (state.getFluidState().is(net.minecraft.tags.FluidTags.LAVA)) {
@@ -153,7 +141,7 @@ public final class LightVolume {
             float x = lamp[0] * share, y = lamp[1] * share, z = lamp[2] * share;
             if (lamp[8] > 0.0f) {
                 // lava lights in the hue of its biome, found once for each cluster of it
-                int lava = honeydusk.visuals.BiomeTints.lavaHue(place.set(Mth.floor(x), Mth.floor(y), Mth.floor(z)));
+                int lava = honeydusk.visuals.BiomeTints.lavaHue(place.set(middleX * CELL + Mth.floor(x), middleY * CELL + Mth.floor(y), middleZ * CELL + Mth.floor(z)));
                 float most = Math.max(1, Math.max(lava >> 16 & 255, Math.max(lava >> 8 & 255, lava & 255)));
                 lamp[4] += lamp[8] * (lava >> 16 & 255) / most;
                 lamp[5] += lamp[8] * (lava >> 8 & 255) / most;
@@ -191,16 +179,16 @@ public final class LightVolume {
             float x = lamps[at], y = lamps[at + 1], z = lamps[at + 2], reach = lamps[at + 3];
             int span = (int) Math.ceil(reach / CELL);
             int lampX = Mth.floor(x / CELL), lampY = Mth.floor(y / CELL), lampZ = Mth.floor(z / CELL);
-            for (int cy = Math.max(lampY - span, middleY - UP / 2); cy <= Math.min(lampY + span, middleY + UP / 2 - 1); cy++) {
+            for (int cy = Math.max(lampY - span, -UP / 2); cy <= Math.min(lampY + span, UP / 2 - 1); cy++) {
                 float dy = cy * CELL + 1.0f - y;
-                for (int cz = Math.max(lampZ - span, middleZ - ACROSS / 2); cz <= Math.min(lampZ + span, middleZ + ACROSS / 2 - 1); cz++) {
+                for (int cz = Math.max(lampZ - span, -ACROSS / 2); cz <= Math.min(lampZ + span, ACROSS / 2 - 1); cz++) {
                     float dz = cz * CELL + 1.0f - z;
-                    for (int cx = Math.max(lampX - span, middleX - ACROSS / 2); cx <= Math.min(lampX + span, middleX + ACROSS / 2 - 1); cx++) {
+                    for (int cx = Math.max(lampX - span, -ACROSS / 2); cx <= Math.min(lampX + span, ACROSS / 2 - 1); cx++) {
                         float dx = cx * CELL + 1.0f - x;
                         float near = 1.0f - (float) Math.sqrt(dx * dx + dy * dy + dz * dz) / reach;
                         if (near <= 0.0f) continue;
                         near *= near;
-                        int index = ((cy & UP - 1) * ACROSS + (cz & ACROSS - 1)) * ACROSS + (cx & ACROSS - 1);
+                        int index = ((middleY + cy & UP - 1) * ACROSS + (middleZ + cz & ACROSS - 1)) * ACROSS + (middleX + cx & ACROSS - 1);
                         red[index] += lamps[at + 4] * near;
                         green[index] += lamps[at + 5] * near;
                         blue[index] += lamps[at + 6] * near;
@@ -211,10 +199,10 @@ public final class LightVolume {
         }
         int[] pixels = new int[WIDTH * HEIGHT];
         for (int layer = 0; layer < UP; layer++) {
-            int left = layer % 8 * ACROSS, top = layer / 8 * ACROSS;
-            for (int z = 0; z < ACROSS; z++) {
-                for (int x = 0; x < ACROSS; x++) {
-                    int index = (layer * ACROSS + z) * ACROSS + x;
+            int left = layer % 8 * LAYER, top = layer / 8 * LAYER;
+            for (int z = 0; z < LAYER; z++) {
+                for (int x = 0; x < LAYER; x++) {
+                    int index = (layer * ACROSS + (z - 1 & ACROSS - 1)) * ACROSS + (x - 1 & ACROSS - 1);
                     float sum = weight[index];
                     if (sum <= 0.0f) continue;
                     float high = Math.max(red[index], Math.max(green[index], blue[index]));
@@ -229,16 +217,15 @@ public final class LightVolume {
 
     public static void prepare() {
         if (texture != null) return;
-        texture = new Texture();
+        texture = Picture.blank("Honeydusk light volume", TEXTURE, WIDTH, HEIGHT, true);
         images[0] = new NativeImage(NativeImage.Format.RGBA, WIDTH, HEIGHT, true);
         images[1] = new NativeImage(NativeImage.Format.RGBA, WIDTH, HEIGHT, true);
-        Minecraft.getInstance().getTextureManager().register(TEXTURE, texture);
     }
 
     public static void frame() {
         var image = ready;
         if (image == null || texture == null) return;
         ready = null;
-        RenderSystem.getDevice().createCommandEncoder().writeToTexture(texture.getTexture(), image);
+        texture.write(image);
     }
 }

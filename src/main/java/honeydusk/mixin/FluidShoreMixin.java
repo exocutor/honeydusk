@@ -1,7 +1,9 @@
 package honeydusk.mixin;
 
-import com.mojang.blaze3d.vertex.VertexConsumer;
 import honeydusk.HoneyduskOptions;
+import honeydusk.render.FluidFaces;
+import honeydusk.shader.WindMarks;
+import honeydusk.visuals.WaterMurk;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.block.BlockAndTintGetter;
 import net.minecraft.client.renderer.block.FluidRenderer;
@@ -15,7 +17,6 @@ import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.FluidState;
 import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -28,9 +29,17 @@ abstract class FluidShoreMixin {
     // an edge is drawn in this many stretches, each with its own width
     private static final int STRETCHES = 4;
 
-    @Shadow
-    private void vertex(VertexConsumer builder, float x, float y, float z, int color, float u, float v, int light) {
-        throw new AssertionError();
+    // white on clear water, on a marsh the pale green of what floats in it
+    private static int honeydusk$foam(int murk) {
+        float share = HoneyduskOptions.waterMurk() ? Math.clamp(((murk >>> 24) - 48) / 110.0f, 0.0f, 1.0f) * 0.8f : 0.0f;
+        int color = 0;
+        for (int shift = 16; shift >= 0; shift -= 8) color |= Math.round(255.0f + ((murk >> shift & 255) * 0.9f + 62.0f - 255.0f) * share) << shift;
+        return color;
+    }
+
+    // the mark by which the shader of the land knows the foam
+    private static int honeydusk$alpha() {
+        return !HoneyduskOptions.motionWritten() ? 255 : HoneyduskOptions.wavingWater() ? WindMarks.FOAM : WindMarks.STILL_FOAM;
     }
 
     @Inject(method = "tesselate", at = @At("TAIL"))
@@ -39,18 +48,19 @@ abstract class FluidShoreMixin {
         var over = level.getBlockState(pos.above());
         if (!over.getFluidState().isEmpty() || over.isSolidRender()) return;
         boolean lava = fluid.is(FluidTags.LAVA);
-        VertexConsumer builder = null;
+        boolean ready = false;
         float u = 0.0f, v = 0.0f;
-        int light = 0, color = lava ? 0xFFFFF2D6 : HoneyduskOptions.wavingWater() ? 0xC3FFFFFF : 0xFFFFFFFF;
-        float x = pos.getX() & 15, z = pos.getZ() & 15, y = (pos.getY() & 15) + fluid.getOwnHeight() + 0.01f;
+        int light = 0, color = lava ? 0xFFFFF2D6 : honeydusk$alpha() << 24 | 0xFFFFFF;
+        float height = fluid.getOwnHeight() + 0.01f;
         for (var side : SIDES) {
             var bank = level.getBlockState(pos.relative(side));
             if (!bank.getFluidState().isEmpty() || !bank.isSolidRender()) continue;
-            if (builder == null) {
-                builder = output.getBuilder(ChunkSectionLayer.SOLID);
+            if (!ready) {
+                ready = true;
                 var sprite = Minecraft.getInstance().getAtlasManager().getAtlasOrThrow(AtlasIds.BLOCKS).getSprite(WHITE);
                 u = sprite.getU(0.5f);
                 v = sprite.getV(0.5f);
+                if (!lava) color = color & 0xFF000000 | honeydusk$foam(WaterMurk.at(pos));
                 light = lava ? LightCoordsUtil.FULL_BRIGHT : LightCoordsUtil.getLightCoords(level, pos.above());
             }
             for (int stretch = 0; stretch < STRETCHES; stretch++) {
@@ -61,18 +71,15 @@ abstract class FluidShoreMixin {
                 float from = stretch / (float) STRETCHES, to = (stretch + 1) / (float) STRETCHES;
                 float x0, x1, z0, z1;
                 if (side == Direction.NORTH) {
-                    x0 = x + from; x1 = x + to; z0 = z; z1 = z + wide;
+                    x0 = from; x1 = to; z0 = 0.0f; z1 = wide;
                 } else if (side == Direction.SOUTH) {
-                    x0 = x + from; x1 = x + to; z0 = z + 1.0f - wide; z1 = z + 1.0f;
+                    x0 = from; x1 = to; z0 = 1.0f - wide; z1 = 1.0f;
                 } else if (side == Direction.WEST) {
-                    x0 = x; x1 = x + wide; z0 = z + from; z1 = z + to;
+                    x0 = 0.0f; x1 = wide; z0 = from; z1 = to;
                 } else {
-                    x0 = x + 1.0f - wide; x1 = x + 1.0f; z0 = z + from; z1 = z + to;
+                    x0 = 1.0f - wide; x1 = 1.0f; z0 = from; z1 = to;
                 }
-                vertex(builder, x0, y, z0, color, u, v, light);
-                vertex(builder, x0, y, z1, color, u, v, light);
-                vertex(builder, x1, y, z1, color, u, v, light);
-                vertex(builder, x1, y, z0, color, u, v, light);
+                FluidFaces.level(output, ChunkSectionLayer.SOLID, pos.getX() & 15, pos.getY() & 15, pos.getZ() & 15, x0, z0, x1, z1, height, color, u, v, light);
             }
         }
     }

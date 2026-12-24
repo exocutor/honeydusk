@@ -5,7 +5,6 @@ import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.world.level.block.BarrelBlock;
 import net.minecraft.world.level.block.entity.LidBlockEntity;
@@ -57,7 +56,7 @@ public final class Lids {
             if (lid.opening) puff(pos, facing, ender);
         }
         lid.told = told;
-        float seconds = (now - lid.since) / 1.0e9f;
+        float seconds = (now - lid.since) / 1.0e9f * HoneyduskOptions.lidSpeed();
         swung = place(lid, now);
         if (lid.opening) {
             // the chest hops as the lid is thrown up
@@ -71,7 +70,7 @@ public final class Lids {
     }
 
     private static float place(Lid lid, long now) {
-        float seconds = (now - lid.since) / 1.0e9f;
+        float seconds = (now - lid.since) / 1.0e9f * HoneyduskOptions.lidSpeed();
         if (lid.opening) {
             double swing = Math.exp(-seconds * 7.0) * (Math.cos(seconds * 13.0) + 7.0 / 13.0 * Math.sin(seconds * 13.0));
             return 1.0f + (lid.from - 1.0f) * (float) swing;
@@ -83,18 +82,20 @@ public final class Lids {
 
     public static float stood() { return stood; }
 
+    public static boolean still(BlockPos pos) { return !LIDS.containsKey(pos.asLong()); }
+
     private static void puff(BlockPos pos, Direction facing, boolean ender) {
         var level = Minecraft.getInstance().level;
         if (level == null) return;
         var random = level.getRandom();
-        ParticleOptions what = ender ? ParticleTypes.REVERSE_PORTAL : ParticleTypes.DUST_PLUME;
-        for (int mote = 0; mote < (ender ? 10 : 6); mote++) {
+        for (int mote = Shards.some(ender ? 10 : 14); mote > 0; mote--) {
             // along the gap, a little inside the front edge
             double along = random.nextDouble() * 0.7 - 0.35, out = 0.36;
             double x = pos.getX() + 0.5 + facing.getStepX() * out + facing.getStepZ() * along;
             double z = pos.getZ() + 0.5 + facing.getStepZ() * out + facing.getStepX() * along;
-            level.addParticle(what, x, pos.getY() + 0.62, z, facing.getStepX() * 0.02 + (random.nextDouble() - 0.5) * 0.02, ender ? 0.06 : 0.02,
-                    facing.getStepZ() * 0.02 + (random.nextDouble() - 0.5) * 0.02);
+            double dx = facing.getStepX() * 0.02 + (random.nextDouble() - 0.5) * 0.02, dz = facing.getStepZ() * 0.02 + (random.nextDouble() - 0.5) * 0.02;
+            if (ender) level.addParticle(ParticleTypes.REVERSE_PORTAL, x, pos.getY() + 0.62, z, dx, 0.06, dz);
+            else Shards.speck(level, x, pos.getY() + 0.64, z, dx * 2.0, 0.02 + random.nextDouble() * 0.05, dz * 2.0);
         }
     }
 
@@ -108,11 +109,12 @@ public final class Lids {
         var level = Minecraft.getInstance().level;
         if (level == null) return;
         var random = level.getRandom();
-        for (int mote = 0; mote < 8; mote++) {
+        for (int mote = Shards.some(14); mote > 0; mote--) {
             double x = pos.getX() + 0.5 + facing.getStepX() * 0.55 + (facing.getStepX() == 0 ? random.nextDouble() * 0.6 - 0.3 : 0.0);
             double y = pos.getY() + 0.5 + facing.getStepY() * 0.55 + (facing.getStepY() == 0 ? random.nextDouble() * 0.6 - 0.3 : 0.0);
             double z = pos.getZ() + 0.5 + facing.getStepZ() * 0.55 + (facing.getStepZ() == 0 ? random.nextDouble() * 0.6 - 0.3 : 0.0);
-            level.addParticle(ParticleTypes.DUST_PLUME, x, y, z, facing.getStepX() * 0.03, facing.getStepY() * 0.03 + 0.01, facing.getStepZ() * 0.03);
+            double out = 0.03 + random.nextDouble() * 0.05;
+            Shards.speck(level, x, y, z, facing.getStepX() * out, facing.getStepY() * out + 0.01, facing.getStepZ() * out);
         }
     }
 

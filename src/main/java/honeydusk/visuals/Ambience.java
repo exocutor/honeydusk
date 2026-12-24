@@ -8,63 +8,93 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.vehicle.boat.AbstractBoat;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Heightmap;
-import net.minecraft.world.level.material.Fluids;
+import net.minecraft.tags.FluidTags;
+import net.minecraft.world.level.biome.Biome;
 
 public final class Ambience {
     private static final Random RANDOM = new Random();
     private static final int RADIUS = 16;
     private static final int TRIES = 8;
-    private static final int ENTITY_SCAN = 256;
     // petal tint: white, as the petal pictures carry their own two pinks, and the rare paler one
     private static final float[] PETAL = {1.0f, 1.0f, 1.0f}, PALE = {1.0f, 0.94f, 0.96f};
     private static final BlockPos.MutableBlockPos POS = new BlockPos.MutableBlockPos();
-    // the entities that were in water a tick ago, and the ones that are now
-    private static it.unimi.dsi.fastutil.ints.IntOpenHashSet wet = new it.unimi.dsi.fastutil.ints.IntOpenHashSet(),
-            nowWet = new it.unimi.dsi.fastutil.ints.IntOpenHashSet();
 
-    // a rain asked for by hand falls for this many ticks
-    private static final int ASKED_RAIN = 600;
-    private static long rainAsked = Long.MIN_VALUE / 2;
+    // the level looked at last tick, and the names of its biomes
+    private static ClientLevel seen;
+    private static final it.unimi.dsi.fastutil.objects.Reference2ObjectOpenHashMap<Biome, String> NAMES = new it.unimi.dsi.fastutil.objects.Reference2ObjectOpenHashMap<>();
 
     private Ambience() {}
+
+    private static String biome(ClientLevel level, BlockPos pos) {
+        var holder = level.getBiome(pos);
+        String name = NAMES.get(holder.value());
+        if (name == null) NAMES.put(holder.value(), name = holder.unwrapKey().map(key -> key.identifier().getPath()).orElse(""));
+        return name;
+    }
 
     public static void tick(Minecraft game) {
         var level = game.level;
         var viewer = game.getCameraEntity();
+        if (level != seen) {
+            seen = level;
+            ORES.clear();
+            PORTALS.clear();
+            CHORUS.clear();
+            CROWNS.clear();
+            NAMES.clear();
+            Walkers.clear();
+            Whirls.clear();
+            java.util.Arrays.fill(ventLeft, 0);
+        }
         if (level == null || viewer == null) {
-            Decals.watch(null);
+            if (Decals.watch(null)) forget();
             return;
         }
         if (game.isPaused()) return;
-        Decals.watch(level);
-        boolean overworld = level.dimension() == Level.OVERWORLD;
-        float rain = overworld ? Math.max(level.getRainLevel(1.0f), askedRain(level)) : 0.0f;
+        if (Decals.watch(level)) forget();
+        if (!level.tickRateManager().runsNormally()) return;
+        if (HoneyduskOptions.wavingPlants() || Decals.leaves()) Walkers.tick(level, viewer);
+        else Walkers.clear();
+        boolean overworld = Atmosphere.outdoors(level);
+        float rain = level.canHaveWeather() ? Math.max(level.getRainLevel(1.0f), Rainfall.asked(level)) : 0.0f;
         Decals.tick(viewer, rain, Wind.x(level), Wind.z(level));
+        SeaGlow.tick(level, viewer, rain);
         Halos.tick(level, viewer);
-        if (overworld) rain(level, viewer, rain);
-        sendLater();
-        movers(level, viewer);
+        Drifts.tick(level, viewer);
+        if (overworld) Whirls.tick(level, viewer, rain);
+        if (overworld && rain <= 0.2f && HoneyduskOptions.fallingLeaves()) crowns(level, viewer);
+        vents(level);
+        float drops = Storm.drops(level, rain);
+        Rainfall.tick(level, viewer, drops);
+        Splashes.tick(level, viewer, drops);
         falls(level, viewer);
         strikes(level, viewer);
-        var dry = wet;
-        wet = nowWet;
-        nowWet = dry;
         // the amount asked for is how many times a tick the air is filled, a part of a time by chance
-        float amount = HoneyduskOptions.ambienceAmount();
+        float amount = HoneyduskOptions.ambienceAmount() * honeydusk.budget.Steady.sprites();
         int times = (int) amount + (RANDOM.nextFloat() < amount - (int) amount ? 1 : 0);
         for (int time = 0; time < times; time++) fill(level, viewer, overworld, rain);
+    }
+
+    // every world is met dry, with nothing found in it yet
+    private static void forget() {
+        FALLS.clear();
+        ORES.clear();
+        PORTALS.clear();
+        STRUCK.clear();
+        Rainfall.forget();
+        Splashes.forget();
+        SeaGlow.forget();
     }
 
     private static void fill(ClientLevel level, Entity viewer, boolean overworld, float rain) {
         motes(level, viewer, overworld, rain);
         if (!overworld) return;
         mist(level, viewer, rain);
+        Seeds.tick(level, viewer, rain);
         litter(level, viewer);
         petals(level, viewer);
         if (HoneyduskOptions.fallingLeaves() && rain <= 0.2f) {
@@ -80,9 +110,9 @@ public final class Ambience {
 
     private static boolean fallFoot(ClientLevel level, int x, int y, int z) {
         var here = level.getFluidState(POS.set(x, y, z));
-        if (!here.getType().isSame(Fluids.WATER) || !level.getFluidState(POS.set(x, y + 1, z)).getType().isSame(Fluids.WATER)) return false;
+        if (!here.is(FluidTags.WATER) || !level.getFluidState(POS.set(x, y + 1, z)).is(FluidTags.WATER)) return false;
         // the column above must be falling water, not the body of a lake
-        if (level.getFluidState(POS.set(x, y + 1, z)).isSource() || !level.getFluidState(POS.set(x, y + 2, z)).getType().isSame(Fluids.WATER)
+        if (level.getFluidState(POS.set(x, y + 1, z)).isSource() || !level.getFluidState(POS.set(x, y + 2, z)).is(FluidTags.WATER)
                 && level.getFluidState(POS.set(x, y + 1, z)).getOwnHeight() > 0.85f && here.isSource()) return false;
         var under = level.getBlockState(POS.set(x, y - 1, z));
         return under.getFluidState().isSource() || under.isCollisionShapeFullBlock(level, POS) || here.isSource();
@@ -95,7 +125,8 @@ public final class Ambience {
         int beside = level.getFluidState(POS.set(x, y, z)).isSource() ? y + 1 : y, open = 0;
         for (int side = 0; side < SIDES.length; side++) {
             var state = level.getBlockState(POS.set(x + SIDES[side][0], beside, z + SIDES[side][1]));
-            if (state.getFluidState().isEmpty() && !state.isCollisionShapeFullBlock(level, POS)) open |= 1 << side;
+            // open air, or water that runs off with nothing falling into it
+            if (!state.isCollisionShapeFullBlock(level, POS) && level.getFluidState(POS.above()).isEmpty()) open |= 1 << side;
         }
         return open;
     }
@@ -126,25 +157,38 @@ public final class Ambience {
                 FALLS.removeLong(at);
                 continue;
             }
-            double surface = level.getFluidState(POS.set(x, y, z)).isSource() ? y + 0.9 : level.getFluidState(POS.set(x, y - 1, z)).isSource() ? y - 0.1 : y + 0.1;
+            int layer = level.getFluidState(POS.set(x, y, z)).isSource() || !level.getFluidState(POS.set(x, y - 1, z)).isSource() ? y : y - 1;
             double cx = x + 0.5, cz = z + 0.5;
             // out through one of the open sides, a little to either hand of straight out
             int side = RANDOM.nextInt(SIDES.length);
             while ((open & 1 << side) == 0) side = (side + 1) % SIDES.length;
             double angle = Math.atan2(SIDES[side][1], SIDES[side][0]) + (RANDOM.nextDouble() - 0.5) * 2.0, out = 0.2 + RANDOM.nextDouble() * 0.5;
-            Decals.puff(cx + Math.cos(angle) * out, surface, cz + Math.sin(angle) * out, 0.45f + RANDOM.nextFloat() * 0.5f, 16 + RANDOM.nextInt(16),
-                    (float) (Math.cos(angle) * 0.025), (float) (Math.sin(angle) * 0.025));
+            float outX = (float) Math.cos(angle), outZ = (float) Math.sin(angle);
+            // nothing starts inside the rock beside the fall
+            if (level.getBlockState(POS.set(Mth.floor(cx + outX * 0.9), layer + 1, Mth.floor(cz + outZ * 0.9))).isSolidRender()
+                    || level.getBlockState(POS.set(Mth.floor(cx + outX * out), layer + 1, Mth.floor(cz + outZ * out))).isSolidRender()) continue;
+            double surface = Slope.at(level, cx + outX * 0.8, layer, cz + outZ * 0.8);
+            boolean wet = level.getFluidState(POS.set(Mth.floor(cx + outX), layer, Mth.floor(cz + outZ))).is(FluidTags.WATER);
+            Decals.puff(cx + outX * out, surface, cz + outZ * out, 0.4f + RANDOM.nextFloat() * 0.3f, 14 + RANDOM.nextInt(12), outX * 0.03f, outZ * 0.03f);
             if (RANDOM.nextInt(2) == 0) {
-                Decals.speck(cx + Math.cos(angle) * 0.3, surface + 0.15, cz + Math.sin(angle) * 0.3, surface, (float) (Math.cos(angle) * 0.07),
-                        0.12f + RANDOM.nextFloat() * 0.14f, (float) (Math.sin(angle) * 0.07), 0.06f + RANDOM.nextFloat() * 0.05f);
+                Decals.drop(cx + Math.cos(angle) * 0.3, surface + 0.15, cz + Math.sin(angle) * 0.3, surface, (float) (Math.cos(angle) * 0.07),
+                        0.12f + RANDOM.nextFloat() * 0.14f, (float) (Math.sin(angle) * 0.07), RANDOM.nextInt(3) == 0 ? 1 : 0, 0.86f, 0.95f, 1.0f, Decals.lightAt(cx + outX * 0.7, surface, cz + outZ * 0.7), false);
             }
-            if (RANDOM.nextInt(12) == 0) Decals.ring(cx, surface + 0.012, cz, 0.9f, 2.6f, 34, 0.45f);
-            if (RANDOM.nextInt(6) == 0) {
-                float size = 0.5f + RANDOM.nextFloat() * 0.4f;
-                int foam = Decals.add(Decals.FOAM, Decals.CELL_FOAM + RANDOM.nextInt(2), cx + Math.cos(angle) * 0.9, surface + 0.012, cz + Math.sin(angle) * 0.9,
-                        size, size * 1.5f, 70 + RANDOM.nextInt(40), 1.0f, 1.0f, 1.0f, 0.85f);
-                Decals.drift(foam, (float) (Math.cos(angle) * 0.02), (float) (Math.sin(angle) * 0.02));
+            if (wet && RANDOM.nextInt(10) == 0) Decals.follow(Decals.ring(cx + outX * 0.3, surface + 0.012, cz + outZ * 0.3, 0.9f, 2.8f, 36, 0.6f), layer);
+            if (wet && RANDOM.nextInt(14) == 0) {
+                // foam goes out with the current and comes apart on its way
+                int foam = Decals.foam(cx + outX * 0.8, surface + 0.012, cz + outZ * 0.8, 0.6f + RANDOM.nextFloat() * 0.35f, 50 + RANDOM.nextInt(40), 0.85f);
+                Decals.drift(foam, outX * 0.06f, outZ * 0.06f);
                 Decals.turn(foam, RANDOM.nextInt(4));
+                Decals.follow(foam, layer);
+            }
+            if (wet && RANDOM.nextInt(11) == 0) {
+                Decals.follow(Decals.fleck(cx + outX * 0.9, surface + 0.014, cz + outZ * 0.9, 0.7f + RANDOM.nextFloat() * 0.4f, 40 + RANDOM.nextInt(30), outX * 0.07f, outZ * 0.07f), layer);
+            }
+            if (RANDOM.nextInt(22) == 0 && Decals.room(Decals.MOTE)) {
+                // the breath of cool mist that hangs over the foot
+                Decals.mote(Decals.CELL_GLOW, cx + outX * 0.5, surface + 0.4, cz + outZ * 0.5, outX * 0.012f, 0.012f, outZ * 0.012f, 1.3f + RANDOM.nextFloat() * 0.9f,
+                        50 + RANDOM.nextInt(40), 0.9f, 0.95f, 1.0f, 0.14f, false, 0.0f);
             }
         }
     }
@@ -156,7 +200,7 @@ public final class Ambience {
     private static final it.unimi.dsi.fastutil.ints.IntOpenHashSet STRUCK = new it.unimi.dsi.fastutil.ints.IntOpenHashSet();
 
     private static void strikes(ClientLevel level, Entity viewer) {
-        if (!HoneyduskOptions.lightningFlash()) return;
+        if (!HoneyduskOptions.lightningFlash() || level.getThunderLevel(1.0f) <= 0.0f) return;
         for (var entity : level.entitiesForRendering()) {
             if (!(entity instanceof net.minecraft.world.entity.LightningBolt) || entity.tickCount > 4 || entity.distanceToSqr(viewer) > 96.0 * 96.0) continue;
             if (!STRUCK.add(entity.getId())) continue;
@@ -188,20 +232,90 @@ public final class Ambience {
 
     // the portal blocks noticed around the viewer, as packed block positions
     private static final it.unimi.dsi.fastutil.longs.LongArrayList PORTALS = new it.unimi.dsi.fastutil.longs.LongArrayList();
+    private static final it.unimi.dsi.fastutil.longs.LongArrayList CHORUS = new it.unimi.dsi.fastutil.longs.LongArrayList();
 
-    private static int oreTint(String name) {
-        if (!name.endsWith("_ore") && !name.equals("ancient_debris") && !name.contains("amethyst_cluster") && !name.startsWith("raw_")) return -1;
-        if (name.contains("diamond")) return 0x8CF4FF;
-        if (name.contains("emerald")) return 0x6CFF9C;
-        if (name.contains("gold")) return 0xFFE06C;
-        if (name.contains("redstone")) return 0xFF5A4C;
-        if (name.contains("lapis")) return 0x6C8CFF;
-        if (name.contains("copper")) return 0xFFA070;
-        if (name.contains("iron")) return 0xFFD8B8;
-        if (name.contains("quartz")) return 0xFFF4EC;
-        if (name.contains("amethyst")) return 0xC89CFF;
-        if (name.contains("debris")) return 0xFFB480;
-        return name.contains("coal") ? 0xC8C8D0 : 0xFFFFFF;
+    // light runs over a vein: its ores glint one after another, each at a pixel of the gem itself
+    private static void twinkle(ClientLevel level, int vx, int vy, int vz) {
+        int at = RANDOM.nextInt(ORES.size());
+        long place = ORES.getLong(at);
+        int x = BlockPos.getX(place), y = BlockPos.getY(place), z = BlockPos.getZ(place);
+        var state = level.getBlockState(POS.set(x, y, z));
+        var gem = state.isAir() ? null : Gems.of(state.getBlock());
+        if (gem == null || Mth.lengthSquared(x - vx, y - vy, z - vz) > 400.0) ORES.removeLong(at);
+        else glint(level, gem, x, y, z, state.isCollisionShapeFullBlock(level, POS), 0);
+    }
+
+    private static void sweep(ClientLevel level, int vx, int vy, int vz) {
+        int at = RANDOM.nextInt(ORES.size());
+        long place = ORES.getLong(at);
+        int fromX = BlockPos.getX(place), fromY = BlockPos.getY(place), fromZ = BlockPos.getZ(place);
+        if (Mth.lengthSquared(fromX - vx, fromY - vy, fromZ - vz) > 400.0) {
+            ORES.removeLong(at);
+            return;
+        }
+        var kind = level.getBlockState(POS.set(fromX, fromY, fromZ)).getBlock();
+        float angle = RANDOM.nextFloat() * Mth.TWO_PI, runX = Mth.cos(angle), runZ = Mth.sin(angle);
+        for (int each = ORES.size() - 1; each >= 0; each--) {
+            place = ORES.getLong(each);
+            int x = BlockPos.getX(place), y = BlockPos.getY(place), z = BlockPos.getZ(place);
+            if (Math.abs(x - fromX) > 4 || Math.abs(y - fromY) > 4 || Math.abs(z - fromZ) > 4) continue;
+            var state = level.getBlockState(POS.set(x, y, z));
+            var gem = state.isAir() ? null : Gems.of(state.getBlock());
+            if (gem == null) {
+                ORES.removeLong(each);
+                continue;
+            }
+            if (state.getBlock() != kind) continue;
+            int after = Math.round(((x - fromX) * runX + (z - fromZ) * runZ + (y - fromY) * 0.6f + 5.0f) * 1.6f) + RANDOM.nextInt(3);
+            glint(level, gem, x, y, z, state.isCollisionShapeFullBlock(level, POS), after);
+            if (RANDOM.nextInt(3) == 0) glint(level, gem, x, y, z, state.isCollisionShapeFullBlock(level, POS), after + 4 + RANDOM.nextInt(5));
+        }
+    }
+
+    private static final net.minecraft.core.Direction[] FACES = net.minecraft.core.Direction.values();
+
+    private static void glint(ClientLevel level, Gems.Gem gem, int x, int y, int z, boolean whole, int after) {
+        // one of the faces that stand open, begun at a random one
+        net.minecraft.core.Direction side = null;
+        for (int turn = RANDOM.nextInt(6), tried = 0; tried < 6 && side == null; tried++) {
+            var one = FACES[(turn + tried) % 6];
+            if (open(level, x + one.getStepX(), y + one.getStepY(), z + one.getStepZ())) side = one;
+        }
+        if (side == null) return;
+        POS.set(x + side.getStepX(), y + side.getStepY(), z + side.getStepZ());
+        if (level.getBrightness(net.minecraft.world.level.LightLayer.SKY, POS) > 12 && Atmosphere.sunHeight() > 0.1f) return;
+        int lasts = 13 + RANDOM.nextInt(5);
+        if (!whole || gem.places().length == 0) {
+            Decals.glint(x + 0.25 + RANDOM.nextDouble() * 0.5, y + 0.2 + RANDOM.nextDouble() * 0.5, z + 0.25 + RANDOM.nextDouble() * 0.5, after, lasts, gem.red(), gem.green(), gem.blue());
+            return;
+        }
+        // from the pixel of the picture to its place on that face
+        int pixel = gem.places()[RANDOM.nextInt(gem.places().length)] & 255;
+        double across = ((pixel & 15) + 0.5) / 16.0, down = ((pixel >> 4) + 0.5) / 16.0;
+        double px = x, py = y + 1.0 - down, pz = z;
+        switch (side) {
+            case NORTH -> px += 1.0 - across;
+            case SOUTH -> {
+                px += across;
+                pz += 1.0;
+            }
+            case WEST -> pz += across;
+            case EAST -> {
+                px += 1.0;
+                pz += 1.0 - across;
+            }
+            case UP -> {
+                px += across;
+                py = y + 1.0;
+                pz += down;
+            }
+            case DOWN -> {
+                px += across;
+                py = y;
+                pz += 1.0 - down;
+            }
+        }
+        Decals.glint(px + side.getStepX() * 0.01, py + side.getStepY() * 0.01, pz + side.getStepZ() * 0.01, after, lasts, gem.red(), gem.green(), gem.blue());
     }
 
     private static boolean open(ClientLevel level, int x, int y, int z) {
@@ -209,19 +323,60 @@ public final class Ambience {
         return state.getFluidState().isEmpty() && state.getCollisionShape(level, POS).isEmpty();
     }
 
+    // spots of a marsh's bed that breathe out: where, how many bubbles are left to each, and the ticks to its next one
+    private static final int VENTS = 6;
+    private static final double[] ventX = new double[VENTS], ventY = new double[VENTS], ventZ = new double[VENTS];
+    private static final int[] ventLeft = new int[VENTS], ventWait = new int[VENTS], ventTint = new int[VENTS];
+
+    private static float marshy(float part, float lighter) { return Math.min(1.0f, part * 0.9f + lighter); }
+
+    private static void vent(double x, double y, double z, int tint) {
+        for (int at = 0; at < VENTS; at++) {
+            if (ventLeft[at] > 0) continue;
+            ventX[at] = x;
+            ventY[at] = y;
+            ventZ[at] = z;
+            ventTint[at] = tint;
+            ventLeft[at] = 5 + RANDOM.nextInt(8);
+            ventWait[at] = 0;
+            return;
+        }
+    }
+
+    // small bubbles come first, the great one in the middle, and small ones after it
+    private static void vents(ClientLevel level) {
+        for (int at = 0; at < VENTS; at++) {
+            if (ventLeft[at] == 0 || --ventWait[at] > 0) continue;
+            ventLeft[at]--;
+            ventWait[at] = 5 + RANDOM.nextInt(11);
+            double x = ventX[at] + (RANDOM.nextDouble() - 0.5) * 0.7, z = ventZ[at] + (RANDOM.nextDouble() - 0.5) * 0.7;
+            int bx = Mth.floor(x), by = Mth.floor(ventY[at]), bz = Mth.floor(z);
+            if (!level.getFluidState(POS.set(bx, by, bz)).isSource() || !open(level, bx, by + 1, bz) || !Decals.room(Decals.CUBE)) continue;
+            boolean great = ventLeft[at] == 3;
+            float size = great ? 0.4f + RANDOM.nextFloat() * 0.12f : 0.12f + RANDOM.nextFloat() * 0.16f;
+            int tint = ventTint[at];
+            Decals.marshBubble(x, ventY[at], z, size, great ? 34 : 18 + RANDOM.nextInt(14), marshy((tint >> 16 & 255) / 255.0f, 0.18f), marshy((tint >> 8 & 255) / 255.0f, 0.2f), marshy((tint & 255) / 255.0f, 0.1f));
+        }
+    }
+
     private static void motes(ClientLevel level, Entity viewer, boolean overworld, float rain) {
         if (!Decals.room(Decals.MOTE)) return;
         int vx = Mth.floor(viewer.getX()), vy = Mth.floor(viewer.getEyeY()), vz = Mth.floor(viewer.getZ());
-        String here = level.getBiome(POS.set(vx, vy, vz)).unwrapKey().map(key -> key.identifier().getPath()).orElse("");
+        String here = biome(level, POS.set(vx, vy, vz));
         float deep = Atmosphere.underground();
         if (HoneyduskOptions.caveDust() && overworld && deep > 0.4f) {
-            for (int attempt = 0; attempt < 2; attempt++) {
+            for (int attempt = 0; attempt < 7 && Decals.room(Decals.MOTE); attempt++) {
                 double x = viewer.getX() + (RANDOM.nextDouble() - 0.5) * 20.0, y = viewer.getEyeY() + (RANDOM.nextDouble() - 0.5) * 8.0,
                         z = viewer.getZ() + (RANDOM.nextDouble() - 0.5) * 20.0;
                 if (!open(level, Mth.floor(x), Mth.floor(y), Mth.floor(z))) continue;
                 boolean sculk = here.contains("deep_dark");
-                if (sculk) Decals.mote(Decals.CELL_GLOW, x, y, z, 0.0f, 0.008f, 0.0f, 0.16f, 140 + RANDOM.nextInt(60), 0.45f, 0.95f, 0.9f, 0.7f, true, 0.12f);
-                else Decals.mote(Decals.CELL_DUST, x, y, z, 0.002f, -0.003f, 0.001f, 0.22f, 160 + RANDOM.nextInt(80), 0.8f, 0.76f, 0.68f, 0.45f, false, 0.0f);
+                if (sculk && attempt < 2) Decals.sparkle(x, y, z, 0.0f, 0.008f, 0.0f, 0.7f, 140 + RANDOM.nextInt(60), 0.4f, 0.95f, 0.92f, 0.8f, 0.0f);
+                // dust shows only where a lamp shines through it, and glints in its warm light
+                int lamp = level.getBrightness(net.minecraft.world.level.LightLayer.BLOCK, POS.set(Mth.floor(x), Mth.floor(y), Mth.floor(z)));
+                if (sculk || lamp < 4) continue;
+                float bright = lamp / 15.0f;
+                Decals.mote(Decals.CELL_SPARK, x, y, z, 0.001f, (RANDOM.nextFloat() - 0.65f) * 0.004f, 0.001f, 0.16f + RANDOM.nextFloat() * 0.14f, 150 + RANDOM.nextInt(90), 1.0f, 0.84f, 0.6f,
+                        0.15f + 0.6f * bright * bright, true, 0.03f + RANDOM.nextFloat() * 0.03f);
             }
         }
         if (HoneyduskOptions.caveDust()) {
@@ -235,14 +390,14 @@ public final class Ambience {
                 if (level.getMaxLocalRawBrightness(POS.set(x, y + 1, z)) > 8) continue;
                 if (wakeful) {
                     for (int wisp = 0; wisp < 3; wisp++) {
-                        Decals.mote(Decals.CELL_GLOW, x + 0.2 + RANDOM.nextDouble() * 0.6, y + 0.9, z + 0.2 + RANDOM.nextDouble() * 0.6, (RANDOM.nextFloat() - 0.5f) * 0.008f,
-                                0.014f + RANDOM.nextFloat() * 0.014f, (RANDOM.nextFloat() - 0.5f) * 0.008f, 0.16f + RANDOM.nextFloat() * 0.1f, 70 + RANDOM.nextInt(50),
-                                0.36f, 0.92f, 0.96f, 0.85f, true, 0.2f);
+                        Decals.sparkle(x + 0.2 + RANDOM.nextDouble() * 0.6, y + 0.9, z + 0.2 + RANDOM.nextDouble() * 0.6, (RANDOM.nextFloat() - 0.5f) * 0.008f,
+                                0.014f + RANDOM.nextFloat() * 0.014f, (RANDOM.nextFloat() - 0.5f) * 0.008f, 0.8f + RANDOM.nextFloat() * 0.3f, 70 + RANDOM.nextInt(50),
+                                0.36f, 0.92f, 0.96f, 1.0f, 0.16f);
                     }
                 } else if (RANDOM.nextInt(3) != 0) {
                     double top = state.is(Blocks.SCULK_VEIN) ? y + 0.08 : y + 1.03;
-                    Decals.mote(Decals.CELL_SPARK, x + RANDOM.nextDouble(), top, z + RANDOM.nextDouble(), 0.0f, 0.0f, 0.0f, 0.14f + RANDOM.nextFloat() * 0.12f,
-                            30 + RANDOM.nextInt(30), 0.3f, 0.86f, 0.94f, 0.9f, true, 0.0f);
+                    // the veins shine in waves, as if something under them drew breath
+                    Decals.sparkle(x + RANDOM.nextDouble(), top, z + RANDOM.nextDouble(), 0.0f, 0.001f, 0.0f, 0.7f + RANDOM.nextFloat() * 0.3f, 80 + RANDOM.nextInt(60), 0.3f, 0.88f, 0.96f, 1.0f, 0.0f);
                 }
             }
         }
@@ -250,7 +405,7 @@ public final class Ambience {
             for (int attempt = 0; attempt < 10 && Decals.room(Decals.CUBE); attempt++) {
                 int x = vx + RANDOM.nextInt(25) - 12, z = vz + RANDOM.nextInt(25) - 12, y = vy + RANDOM.nextInt(9) - 6;
                 var lava = level.getFluidState(POS.set(x, y, z));
-                if (!lava.getType().isSame(Fluids.LAVA) || !open(level, x, y + 1, z)) continue;
+                if (!lava.is(FluidTags.LAVA) || !open(level, x, y + 1, z)) continue;
                 // the bubble is the lava's own colour, in the hue of the biome it lies in
                 int hue = BiomeTints.lavaHue(POS);
                 Decals.bubble(x + 0.15 + RANDOM.nextDouble() * 0.7, y + lava.getOwnHeight(), z + 0.15 + RANDOM.nextDouble() * 0.7, 0.32f + RANDOM.nextFloat() * 0.36f,
@@ -261,84 +416,73 @@ public final class Ambience {
             for (int attempt = 0; attempt < 6; attempt++) {
                 int x = vx + RANDOM.nextInt(29) - 14, z = vz + RANDOM.nextInt(29) - 14, y = vy + RANDOM.nextInt(9) - 6;
                 var water = level.getFluidState(POS.set(x, y, z));
-                if (!water.isSource() || !water.getType().isSame(Fluids.WATER) || !open(level, x, y + 1, z)) continue;
+                if (!water.isSource() || !water.is(FluidTags.WATER) || !open(level, x, y + 1, z)) continue;
                 var biome = level.getBiome(POS).value();
                 if (!WaterMurk.marsh(biome)) continue;
                 int tint = WaterMurk.at(POS);
                 float r = (tint >> 16 & 255) / 255.0f, g = (tint >> 8 & 255) / 255.0f, b = (tint & 255) / 255.0f;
                 double px = x + 0.15 + RANDOM.nextDouble() * 0.7, pz = z + 0.15 + RANDOM.nextDouble() * 0.7, surface = y + water.getOwnHeight();
-                if (RANDOM.nextInt(3) != 0) {
+                int comes = RANDOM.nextInt(12);
+                if (comes < 2) vent(px, surface, pz, tint);
+                else if (comes < 7) {
                     // a slow bubble of marsh gas, a shade lighter than the murk it rises from
-                    if (Decals.room(Decals.CUBE)) {
-                        Decals.marshBubble(px, surface, pz, 0.16f + RANDOM.nextFloat() * 0.2f, 46 + RANDOM.nextInt(40), r * 0.9f + 0.12f, g * 0.9f + 0.13f, b * 0.9f + 0.07f);
-                    }
+                    if (Decals.room(Decals.CUBE)) Decals.marshBubble(px, surface, pz, 0.1f + RANDOM.nextFloat() * 0.12f, 46 + RANDOM.nextInt(40), marshy(r, 0.14f), marshy(g, 0.15f), marshy(b, 0.08f));
                 } else {
                     // a patch of scum that spreads slowly and drifts
-                    float size = 0.7f + RANDOM.nextFloat() * 0.7f;
                     double angle = RANDOM.nextDouble() * Math.PI * 2.0;
-                    int scum = Decals.add(Decals.FOAM, Decals.CELL_FOAM + RANDOM.nextInt(2), px, surface + 0.012, pz, size, size * 1.35f, 220 + RANDOM.nextInt(140),
-                            r * 0.8f + 0.12f, g + 0.16f, b * 0.6f + 0.04f, 0.7f);
+                    int scum = Decals.foam(px, surface + 0.012, pz, 0.5f + RANDOM.nextFloat() * 0.5f, 220 + RANDOM.nextInt(140), r * 0.8f + 0.12f, g + 0.16f, b * 0.6f + 0.04f, 0.6f);
                     Decals.drift(scum, (float) (Math.cos(angle) * 0.004), (float) (Math.sin(angle) * 0.004));
                     Decals.turn(scum, RANDOM.nextInt(4));
                 }
             }
         }
         if (HoneyduskOptions.endMotes() && level.dimension() == Level.END) {
-            // pale violet motes hang over the islands, and petals drift down from chorus plants
-            double x = viewer.getX() + (RANDOM.nextDouble() - 0.5) * 28.0, y = viewer.getEyeY() + (RANDOM.nextDouble() - 0.4) * 12.0,
-                    z = viewer.getZ() + (RANDOM.nextDouble() - 0.5) * 28.0;
-            if (open(level, Mth.floor(x), Mth.floor(y), Mth.floor(z))) {
-                Decals.mote(Decals.CELL_GLOW, x, y, z, 0.004f, 0.003f, -0.003f, 0.16f, 160 + RANDOM.nextInt(100), 0.74f, 0.6f, 1.0f, 0.75f, true, 0.07f);
+            // pale violet dust hangs over the islands and shines in waves, a few grains of it green as the eyes of the place
+            for (int grain = 0; grain < 2 && Decals.room(Decals.MOTE); grain++) {
+                double x = viewer.getX() + (RANDOM.nextDouble() - 0.5) * 26.0, y = viewer.getEyeY() + (RANDOM.nextDouble() - 0.4) * 11.0,
+                        z = viewer.getZ() + (RANDOM.nextDouble() - 0.5) * 26.0;
+                if (!open(level, Mth.floor(x), Mth.floor(y), Mth.floor(z))) continue;
+                boolean pearl = RANDOM.nextInt(6) == 0;
+                Decals.sparkle(x, y, z, 0.004f, 0.005f, -0.003f, 0.6f + RANDOM.nextFloat() * 0.4f, 200 + RANDOM.nextInt(140), pearl ? 0.6f : 0.86f, pearl ? 1.0f : 0.68f, pearl ? 0.86f : 1.0f, 1.0f, 0.0f);
             }
-            for (int attempt = 0; attempt < 24; attempt++) {
-                int bx = vx + RANDOM.nextInt(25) - 12, by = vy + RANDOM.nextInt(17) - 6, bz = vz + RANDOM.nextInt(25) - 12;
-                var state = level.getBlockState(POS.set(bx, by, bz));
+            // chorus plants are remembered as they come to notice, and shed their petals
+            for (int attempt = 0; attempt < 32; attempt++) {
+                int x = vx + RANDOM.nextInt(33) - 16, y = vy + RANDOM.nextInt(19) - 7, z = vz + RANDOM.nextInt(33) - 16;
+                var state = level.getBlockState(POS.set(x, y, z));
                 if (!state.is(Blocks.CHORUS_FLOWER) && !state.is(Blocks.CHORUS_PLANT)) continue;
-                Decals.mote(bx + RANDOM.nextDouble(), by - 0.1, bz + RANDOM.nextDouble(), (RANDOM.nextFloat() - 0.5f) * 0.012f, -0.012f,
-                        (RANDOM.nextFloat() - 0.5f) * 0.012f, 0.07f, 90 + RANDOM.nextInt(60), 0.92f, 0.62f, 0.95f, 0.9f, false, 0.0f);
-                break;
+                long place = BlockPos.asLong(x, y, z);
+                if (!CHORUS.contains(place)) {
+                    if (CHORUS.size() >= 96) CHORUS.removeLong(RANDOM.nextInt(CHORUS.size()));
+                    CHORUS.add(place);
+                }
+            }
+            if (!CHORUS.isEmpty() && RANDOM.nextFloat() < Math.min(0.3f, 0.05f + CHORUS.size() * 0.008f)) {
+                int at = RANDOM.nextInt(CHORUS.size());
+                long place = CHORUS.getLong(at);
+                int x = BlockPos.getX(place), y = BlockPos.getY(place), z = BlockPos.getZ(place);
+                var state = level.getBlockState(POS.set(x, y, z));
+                if (!state.is(Blocks.CHORUS_FLOWER) && !state.is(Blocks.CHORUS_PLANT) || Mth.lengthSquared(x - vx, y - vy, z - vz) > 576.0) CHORUS.removeLong(at);
+                else {
+                    // off one of its sides, as another stem mostly stands below
+                    double angle = RANDOM.nextDouble() * Math.PI * 2.0, px = x + 0.5 + Math.cos(angle) * 0.75, pz = z + 0.5 + Math.sin(angle) * 0.75;
+                    if (open(level, Mth.floor(px), y, Mth.floor(pz))) Decals.falling(px, y + 0.5, pz, RANDOM.nextInt(3) == 0 ? Decals.CELL_PETAL : Decals.CELL_PETALS, 0.86f, 0.74f, 1.0f);
+                }
             }
         }
         if (HoneyduskOptions.shiningOres()) {
             for (int attempt = 0; attempt < 160; attempt++) {
                 int x = vx + RANDOM.nextInt(21) - 10, y = vy + RANDOM.nextInt(13) - 6, z = vz + RANDOM.nextInt(21) - 10;
                 var state = level.getBlockState(POS.set(x, y, z));
-                if (state.isAir() || oreTint(net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(state.getBlock()).getPath()) < 0) continue;
+                if (state.isAir() || Gems.of(state.getBlock()) == null) continue;
                 long place = BlockPos.asLong(x, y, z);
                 if (!ORES.contains(place)) {
                     if (ORES.size() >= 192) ORES.removeLong(RANDOM.nextInt(ORES.size()));
                     ORES.add(place);
                 }
             }
-            int glints = Math.min(8, (int) (ORES.size() / 14.0f + RANDOM.nextFloat()));
-            for (int glint = 0; glint < glints && !ORES.isEmpty() && Decals.room(Decals.MOTE); glint++) {
-                int at = RANDOM.nextInt(ORES.size());
-                long place = ORES.getLong(at);
-                int x = BlockPos.getX(place), y = BlockPos.getY(place), z = BlockPos.getZ(place);
-                var state = level.getBlockState(POS.set(x, y, z));
-                int tint = state.isAir() ? -1 : oreTint(net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(state.getBlock()).getPath());
-                if (tint < 0 || Mth.lengthSquared(x - vx, y - vy, z - vz) > 400.0) {
-                    ORES.removeLong(at);
-                    continue;
-                }
-                // one of the faces that stand open, begun at a random one
-                var sides = net.minecraft.core.Direction.values();
-                net.minecraft.core.Direction side = null;
-                for (int turn = RANDOM.nextInt(6), tried = 0; tried < 6 && side == null; tried++) {
-                    var one = sides[(turn + tried) % 6];
-                    if (open(level, x + one.getStepX(), y + one.getStepY(), z + one.getStepZ())) side = one;
-                }
-                if (side == null) continue;
-                POS.set(x + side.getStepX(), y + side.getStepY(), z + side.getStepZ());
-                if (level.getBrightness(net.minecraft.world.level.LightLayer.SKY, POS) > 12 && Atmosphere.sunHeight() > 0.1f) continue;
-                double px = x + 0.5 + side.getStepX() * 0.53 + (side.getStepX() == 0 ? RANDOM.nextDouble() - 0.5 : 0.0) * 0.8;
-                double py = y + 0.5 + side.getStepY() * 0.53 + (side.getStepY() == 0 ? RANDOM.nextDouble() - 0.5 : 0.0) * 0.8;
-                double pz = z + 0.5 + side.getStepZ() * 0.53 + (side.getStepZ() == 0 ? RANDOM.nextDouble() - 0.5 : 0.0) * 0.8;
-                float red = (tint >> 16 & 255) / 255.0f, green = (tint >> 8 & 255) / 255.0f, blue = (tint & 255) / 255.0f;
-                int lasts = 22 + RANDOM.nextInt(20);
-                Decals.mote(Decals.CELL_SPARK, px, py, pz, 0.0f, 0.0f, 0.0f, 0.8f + RANDOM.nextFloat() * 0.6f, lasts, red, green, blue, 1.0f, true, 0.0f);
-                if (Decals.room(Decals.MOTE)) Decals.mote(Decals.CELL_GLOW, px, py, pz, 0.0f, 0.0f, 0.0f, 1.1f, lasts, red, green, blue, 0.4f, true, 0.0f);
-            }
+            // single gems twinkle all the time, and now and then the light runs over a whole vein
+            if (!ORES.isEmpty() && RANDOM.nextFloat() < Math.min(0.3f, ORES.size() * 0.014f)) twinkle(level, vx, vy, vz);
+            if (!ORES.isEmpty() && RANDOM.nextFloat() < Math.min(0.09f, 0.03f + ORES.size() * 0.002f)) sweep(level, vx, vy, vz);
         }
         if (HoneyduskOptions.portalMotes()) {
             // portals come to notice as blocks around are looked over at random, and are remembered
@@ -363,20 +507,28 @@ public final class Ambience {
                     continue;
                 }
                 if (nether) {
-                    // violet motes are drawn in from the air around, to vanish at the portal
-                    double fromX = (RANDOM.nextDouble() - 0.5) * 4.5, fromY = (RANDOM.nextDouble() - 0.5) * 3.0, fromZ = (RANDOM.nextDouble() - 0.5) * 4.5;
-                    int life = 30 + RANDOM.nextInt(24);
-                    Decals.mote(Decals.CELL_GLOW, x + 0.5 + fromX, y + 0.5 + fromY, z + 0.5 + fromZ, (float) (-fromX / life), (float) (-fromY / life),
-                            (float) (-fromZ / life), 0.12f + RANDOM.nextFloat() * 0.1f, life, 0.72f, 0.34f, 1.0f, 0.9f, true, 0.0f);
+                    // violet motes are drawn in from the air around and go down the portal's middle like water down a drain
+                    boolean alongX = state.getValue(net.minecraft.world.level.block.NetherPortalBlock.AXIS) == net.minecraft.core.Direction.Axis.X;
+                    int stepX = alongX ? 1 : 0, stepZ = 1 - stepX, back = 0, on = 0, low = 0, high = 0;
+                    while (back < 21 && level.getBlockState(POS.set(x - stepX * (back + 1), y, z - stepZ * (back + 1))).is(Blocks.NETHER_PORTAL)) back++;
+                    while (on < 21 && level.getBlockState(POS.set(x + stepX * (on + 1), y, z + stepZ * (on + 1))).is(Blocks.NETHER_PORTAL)) on++;
+                    while (low < 21 && level.getBlockState(POS.set(x, y - low - 1, z)).is(Blocks.NETHER_PORTAL)) low++;
+                    while (high < 21 && level.getBlockState(POS.set(x, y + high + 1, z)).is(Blocks.NETHER_PORTAL)) high++;
+                    float reach = 1.0f + Math.max(back + on, low + high) * 0.5f, angle = RANDOM.nextFloat() * Mth.TWO_PI, out = reach * (0.7f + RANDOM.nextFloat() * 0.7f), hue = RANDOM.nextFloat();
+                    float before = (RANDOM.nextBoolean() ? 1.0f : -1.0f) * (0.35f + RANDOM.nextFloat() * 1.7f);
+                    Decals.whirl(x + 0.5 + (on - back) * 0.5 * stepX, y + 0.5 + (high - low) * 0.5, z + 0.5 + (on - back) * 0.5 * stepZ, alongX, Mth.cos(angle) * out, Mth.sin(angle) * out, before,
+                            0.6f + RANDOM.nextFloat() * 0.5f, 44 + RANDOM.nextInt(30), 0.7f + 0.3f * hue, 0.36f + 0.3f * hue, 1.0f);
+                } else if (RANDOM.nextInt(4) != 0) {
+                    continue;
                 } else if (end) {
                     // pale sparks rise out of the dark of the portal, twinkling as they go
-                    Decals.mote(Decals.CELL_SPARK, x + RANDOM.nextDouble(), y + 0.8, z + RANDOM.nextDouble(), 0.0f, 0.012f + RANDOM.nextFloat() * 0.02f, 0.0f,
-                            0.16f + RANDOM.nextFloat() * 0.12f, 50 + RANDOM.nextInt(40), 0.62f, 0.96f, 0.86f, 0.95f, true, 0.09f);
+                    Decals.sparkle(x + RANDOM.nextDouble(), y + 0.8, z + RANDOM.nextDouble(), 0.0f, 0.006f + RANDOM.nextFloat() * 0.018f, 0.0f,
+                            0.5f + RANDOM.nextFloat() * 0.5f, 60 + RANDOM.nextInt(60), 0.62f, 1.0f, 0.88f, 1.0f, 0.1f + RANDOM.nextFloat() * 0.12f);
                 } else {
                     // a gateway sheds slow magenta motes all around
-                    Decals.mote(Decals.CELL_GLOW, x + 0.5 + (RANDOM.nextDouble() - 0.5) * 1.4, y + 0.5 + (RANDOM.nextDouble() - 0.5) * 1.4,
+                    Decals.sparkle(x + 0.5 + (RANDOM.nextDouble() - 0.5) * 1.4, y + 0.5 + (RANDOM.nextDouble() - 0.5) * 1.4,
                             z + 0.5 + (RANDOM.nextDouble() - 0.5) * 1.4, (RANDOM.nextFloat() - 0.5f) * 0.03f, (RANDOM.nextFloat() - 0.5f) * 0.03f,
-                            (RANDOM.nextFloat() - 0.5f) * 0.03f, 0.14f, 60 + RANDOM.nextInt(40), 1.0f, 0.42f, 0.92f, 0.85f, true, 0.06f);
+                            (RANDOM.nextFloat() - 0.5f) * 0.03f, 0.7f, 60 + RANDOM.nextInt(40), 1.0f, 0.5f, 0.94f, 1.0f, 0.1f);
                 }
             }
         }
@@ -384,30 +536,79 @@ public final class Ambience {
         boolean night = Atmosphere.sunHeight() < -0.1f;
         if (HoneyduskOptions.fireflies() && night && rain < 0.2f && RANDOM.nextInt(2) == 0) {
             int x = vx + RANDOM.nextInt(33) - 16, z = vz + RANDOM.nextInt(33) - 16;
-            String biome = level.getBiome(POS.set(x, vy, z)).unwrapKey().map(key -> key.identifier().getPath()).orElse("");
+            String biome = biome(level, POS.set(x, vy, z));
             boolean lively = biome.contains("swamp") || biome.contains("jungle") || biome.contains("lush");
             if (lively || (biome.contains("forest") || biome.contains("meadow") || biome.contains("taiga")) && RANDOM.nextInt(3) == 0) {
                 int top = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z);
                 if (Math.abs(top - viewer.getY()) < 12.0) {
-                    Decals.mote(Decals.CELL_GLOW, x + RANDOM.nextDouble(), top + 0.4 + RANDOM.nextDouble() * 2.2, z + RANDOM.nextDouble(), (RANDOM.nextFloat() - 0.5f) * 0.02f,
-                            (RANDOM.nextFloat() - 0.5f) * 0.006f, (RANDOM.nextFloat() - 0.5f) * 0.02f, 0.2f, 140 + RANDOM.nextInt(100), 0.8f, 1.0f, 0.35f, 1.0f, true,
-                            0.18f + RANDOM.nextFloat() * 0.1f);
+                    double y = top + 0.5 + RANDOM.nextDouble() * 2.2;
+                    if (open(level, x, Mth.floor(y), z)) Decals.firefly(x + 0.5, y, z + 0.5, top, 240 + RANDOM.nextInt(200));
                 }
             }
         }
         if (HoneyduskOptions.sandstorms() && (here.contains("desert") || here.contains("badlands"))) {
-            float storm = Math.max(0.0f, Wind.strength(level) - 0.3f) * 1.4f + rain * 1.6f;
-            int grains = (int) (storm * 10.0f + RANDOM.nextFloat());
-            float windX = Wind.x(level), windZ = Wind.z(level);
-            for (int grain = 0; grain < grains && Decals.room(Decals.MOTE); grain++) {
-                double x = viewer.getX() + (RANDOM.nextDouble() - 0.5) * 28.0 - windX * 6.0, z = viewer.getZ() + (RANDOM.nextDouble() - 0.5) * 28.0 - windZ * 6.0;
-                int top = level.getHeight(Heightmap.Types.MOTION_BLOCKING, Mth.floor(x), Mth.floor(z));
-                double y = top + 0.1 + RANDOM.nextDouble() * RANDOM.nextDouble() * 6.0;
-                if (Math.abs(y - viewer.getEyeY()) > 10.0) continue;
-                Decals.mote(x, y, z, windX * 0.3f, 0.004f, windZ * 0.3f, 0.05f + RANDOM.nextFloat() * 0.05f, 30 + RANDOM.nextInt(30), 0.95f, 0.84f, 0.62f,
-                        0.55f + 0.3f * Math.min(1.0f, storm), false, 0.0f);
+            boolean red = here.contains("badlands");
+            blow(level, viewer, storm(level, rain), false, red ? 0.9f : 1.0f, red ? 0.55f : 0.93f, red ? 0.33f : 0.72f);
+        }
+        if (HoneyduskOptions.biomeAtmosphere() && snowy(here)) blow(level, viewer, storm(level, rain) * 0.7f, true, 0.88f, 0.94f, 1.0f);
+    }
+
+    // how hard the sand blows, from a light sweep over the ground to a storm of one and more
+    static float storm(Level level, float rain) { return Math.max(0.0f, Wind.strength(level) - 0.3f) * 1.4f + rain * 1.2f; }
+
+    private static boolean snowy(String biome) {
+        return biome.contains("snowy") || biome.contains("frozen") || biome.contains("ice_spikes") || biome.contains("jagged") || biome.equals("grove");
+    }
+
+    // loose sand or snow that the wind carries low over the ground
+    private static void blow(ClientLevel level, Entity viewer, float storm, boolean snow, float r, float g, float b) {
+        if (storm <= 0.02f) return;
+        float windX = Mth.cos(Wind.heading(level)), windZ = Mth.sin(Wind.heading(level));
+        int color = Math.round(r * 255.0f) << 16 | Math.round(g * 255.0f) << 8 | Math.round(b * 255.0f);
+        for (int ribbon = (int) (storm * 5.0f + 0.5f + RANDOM.nextFloat()); ribbon > 0 && Drifts.room(); ribbon--) {
+            boolean aloft = RANDOM.nextFloat() < storm - 0.45f;
+            double x = viewer.getX() + (RANDOM.nextDouble() - 0.5) * 36.0 - windX * 6.0, z = viewer.getZ() + (RANDOM.nextDouble() - 0.5) * 36.0 - windZ * 6.0;
+            // the ground lets go of it where a gust passes
+            float gust = Gusts.at(x, z);
+            if (RANDOM.nextFloat() > 0.12f + gust + storm * 0.4f) continue;
+            double top = looseTop(level, viewer, snow, x, z);
+            if (Double.isNaN(top)) continue;
+            double up = aloft ? 0.3 + RANDOM.nextDouble() * RANDOM.nextDouble() * (1.0 + storm * 4.0) : 0.0;
+            Drifts.add(x, top + up, z, aloft, snow, (aloft ? 0.34f : 0.2f) + storm * 0.2f + gust * 0.12f, Math.min(1.0f, 0.55f + storm * 0.4f), color);
+        }
+        // snow snakes over the ground in low veils, bright ones and blue ones in turn
+        for (int veil = snow ? (int) (storm * 4.0f + RANDOM.nextFloat()) : 0; veil > 0 && Decals.room(Decals.MOTE); veil--) {
+            double x = viewer.getX() + (RANDOM.nextDouble() - 0.5) * 40.0 - windX * 5.0, z = viewer.getZ() + (RANDOM.nextDouble() - 0.5) * 40.0 - windZ * 5.0;
+            double top = looseTop(level, viewer, true, x, z);
+            if (Double.isNaN(top)) continue;
+            float tall = 0.35f + RANDOM.nextFloat() * 0.5f, pale = RANDOM.nextInt(3) == 0 ? 0.76f : 1.0f, speed = 0.16f + storm * 0.16f + RANDOM.nextFloat() * 0.06f;
+            Decals.bank(x, top + tall * 0.3, z, windX * speed, 0.001f, windZ * speed, 2.2f + RANDOM.nextFloat() * 3.4f, tall, 34 + RANDOM.nextInt(30), r * pale, g * (pale + 1.0f) * 0.5f, b,
+                    0.3f + 0.3f * Math.min(1.0f, storm));
+        }
+        if (storm > 0.35f && RANDOM.nextFloat() < storm * 0.6f && Decals.room(Decals.MOTE)) {
+            // a wall of dust rolling by, its foot on the ground
+            double x = viewer.getX() + (RANDOM.nextDouble() - 0.5) * 60.0 - windX * 10.0, z = viewer.getZ() + (RANDOM.nextDouble() - 0.5) * 60.0 - windZ * 10.0;
+            double top = looseTop(level, viewer, snow, x, z);
+            if (!Double.isNaN(top)) {
+                float tall = 3.0f + RANDOM.nextFloat() * 4.0f;
+                Decals.bank(x, top + tall * 0.25, z, windX * (0.12f + storm * 0.12f), 0.003f, windZ * (0.12f + storm * 0.12f), 9.0f + RANDOM.nextFloat() * 9.0f, tall,
+                        70 + RANDOM.nextInt(50), r, g, b, 0.14f + 0.18f * Math.min(1.0f, storm));
             }
         }
+    }
+
+    // how high the ground lies there, or NaN where nothing on it is loose
+    static double looseTop(ClientLevel level, Entity viewer, boolean snow, double x, double z) {
+        int top = level.getHeight(Heightmap.Types.MOTION_BLOCKING, Mth.floor(x), Mth.floor(z));
+        if (snow) {
+            if (Math.abs(top - viewer.getY()) > 10.0) return Double.NaN;
+            var cover = level.getBlockState(POS.set(Mth.floor(x), top, Mth.floor(z)));
+            if (cover.is(Blocks.SNOW)) return top + cover.getValue(net.minecraft.world.level.block.SnowLayerBlock.LAYERS) * 0.125;
+            var ground = level.getBlockState(POS.set(Mth.floor(x), top - 1, Mth.floor(z)));
+            return ground.is(Blocks.SNOW_BLOCK) || ground.is(Blocks.SNOW) || ground.is(Blocks.POWDER_SNOW) ? top : Double.NaN;
+        }
+        return Math.abs(top - viewer.getY()) > 10.0 || !level.getBlockState(POS.set(Mth.floor(x), top - 1, Mth.floor(z))).is(BlockTags.SAND)
+                && !level.getBlockState(POS).is(BlockTags.TERRACOTTA) ? Double.NaN : top;
     }
 
     private static void litter(ClientLevel level, Entity viewer) {
@@ -443,9 +644,51 @@ public final class Ambience {
         if (state.is(Blocks.BIRCH_LEAVES)) return 0x80A755;
         if (state.is(Blocks.SPRUCE_LEAVES)) return 0x619961;
         if (state.is(Blocks.MANGROVE_LEAVES)) return 0x92C648;
-        if (state.is(Blocks.AZALEA_LEAVES) || state.is(Blocks.FLOWERING_AZALEA_LEAVES)) return 0x6C9A3E;
-        if (state.is(Blocks.PALE_OAK_LEAVES)) return 0xB9BDB4;
+        // a crown the game does not tint has its colour in its own picture
+        if (Minecraft.getInstance().getBlockColors().getTintSource(state, 0) == null) return Cut.of(state).tone;
         return level.getBiome(pos).value().getFoliageColor() & 0xFFFFFF;
+    }
+
+    // a leaf or petal of this crown lets go here
+    static void shed(ClientLevel level, net.minecraft.world.level.block.state.BlockState state, BlockPos pos, double px, double py, double pz) {
+        int leaf;
+        if (petalCrown(state)) leaf = Decals.falling(px, py, pz, RANDOM.nextInt(3) == 0 ? Decals.CELL_PETAL : Decals.CELL_PETALS, 1.0f, 1.0f, 1.0f);
+        else {
+            int tint = leafTint(level, state, pos);
+            leaf = Decals.falling(px, py, pz, Decals.CELL_LEAF, (tint >> 16 & 255) / 280.0f, (tint >> 8 & 255) / 280.0f, (tint & 255) / 280.0f);
+        }
+        // inside a crown it is dark, the leaf takes the light from beside it
+        if (leaf >= 0) Decals.lit(leaf, Shards.lightRound(level, pos));
+    }
+
+    // the undersides of the crowns round the viewer
+    private static final it.unimi.dsi.fastutil.longs.LongArrayList CROWNS = new it.unimi.dsi.fastutil.longs.LongArrayList();
+    private static final int MOST_CROWNS = 160, SHAKEN = 7;
+
+    // when a gust goes through a wood its crowns let go of whole flights of leaves, one tree after another as it passes
+    private static void crowns(ClientLevel level, Entity viewer) {
+        int x = Mth.floor(viewer.getX()) + RANDOM.nextInt(33) - 16, z = Mth.floor(viewer.getZ()) + RANDOM.nextInt(33) - 16, y = level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING, x, z) - 1;
+        if (level.getBlockState(POS.set(x, y, z)).is(BlockTags.LEAVES)) {
+            int foot = y - 12;
+            do y--; while (y > foot && level.getBlockState(POS.set(x, y, z)).is(BlockTags.LEAVES));
+            if (level.getBlockState(POS.set(x, y, z)).isAir()) {
+                if (CROWNS.size() >= MOST_CROWNS) CROWNS.removeLong(RANDOM.nextInt(CROWNS.size()));
+                CROWNS.add(BlockPos.asLong(x, y + 1, z));
+            }
+        }
+        float hard = Math.min(1.0f, Wind.strength(level) * 1.8f);
+        for (int tries = 0; tries < SHAKEN && !CROWNS.isEmpty(); tries++) {
+            int at = RANDOM.nextInt(CROWNS.size());
+            long place = CROWNS.getLong(at);
+            x = BlockPos.getX(place);
+            y = BlockPos.getY(place);
+            z = BlockPos.getZ(place);
+            float gust = Gusts.at(x + 0.5, z + 0.5);
+            if (RANDOM.nextFloat() > gust * gust * 0.45f * hard) continue;
+            var state = level.getBlockState(POS.set(x, y, z));
+            if (!state.is(BlockTags.LEAVES) || Mth.lengthSquared(x - viewer.getX(), 0.0, z - viewer.getZ()) > 484.0) CROWNS.removeLong(at);
+            else shed(level, state, POS.set(x, y, z), x + RANDOM.nextDouble(), y - 0.1, z + RANDOM.nextDouble());
+        }
     }
 
     private static void fallingLeaf(ClientLevel level, Entity viewer, int x, int z) {
@@ -453,11 +696,13 @@ public final class Ambience {
         var state = level.getBlockState(POS.set(x, y, z));
         if (!state.is(BlockTags.LEAVES) || !level.getBlockState(POS.set(x, y - 1, z)).isAir()) return;
         double px = x + RANDOM.nextDouble(), pz = z + RANDOM.nextDouble();
+        // a crown lets go of a leaf now and then in still air, and of a whole flight of them when a gust shakes it
+        float shaken = Gusts.at(px, pz) * Math.min(1.0f, Wind.strength(level) * 1.8f);
         if (petalCrown(state)) {
-            if (RANDOM.nextInt(3) == 0) {
+            if (RANDOM.nextFloat() < 0.2f + 0.8f * shaken) {
                 Decals.falling(px, y - 0.1, pz, RANDOM.nextInt(3) == 0 ? Decals.CELL_PETAL : Decals.CELL_PETALS, 1.0f, 1.0f, 1.0f);
             }
-        } else if (RANDOM.nextInt(6) == 0) {
+        } else if (RANDOM.nextFloat() < 0.08f + 0.6f * shaken) {
             int tint = leafTint(level, state, POS.set(x, y, z));
             Decals.falling(px, y - 0.1, pz, Decals.CELL_LEAF, (tint >> 16 & 255) / 255.0f, (tint >> 8 & 255) / 255.0f, (tint & 255) / 255.0f);
         }
@@ -468,14 +713,14 @@ public final class Ambience {
         if (RANDOM.nextInt(10) == 0) {
             int floating = Decals.pick(Decals.PETAL, RANDOM);
             if (floating >= 0 && Decals.surfaceAt(Decals.x(floating), Decals.y(floating), Decals.z(floating))) {
-                Decals.ring(Decals.x(floating), Decals.y(floating), Decals.z(floating), 0.4f, 1.6f, 32, 0.4f);
+                Decals.ring(Decals.x(floating), Decals.y(floating), Decals.z(floating), 0.3f, 1.4f, 32, 0.5f);
             }
         }
         for (int attempt = 0; attempt < 2 && Decals.room(Decals.PETAL); attempt++) {
             int x = Mth.floor(viewer.getX()) + RANDOM.nextInt(29) - 14;
             int z = Mth.floor(viewer.getZ()) + RANDOM.nextInt(29) - 14;
             int top = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z);
-            if (Math.abs(top - viewer.getY()) > 16.0 || !level.getFluidState(POS.set(x, top - 1, z)).getType().isSame(Fluids.WATER)) continue;
+            if (Math.abs(top - viewer.getY()) > 16.0 || !level.getFluidState(POS.set(x, top - 1, z)).is(FluidTags.WATER)) continue;
             BlockState crown = null;
             int crownX = x, crownY = top, crownZ = z;
             for (int look = 0; look < 3 && crown == null; look++) {
@@ -515,197 +760,6 @@ public final class Ambience {
         }
     }
 
-    private static void movers(ClientLevel level, Entity viewer) {
-        boolean ripples = HoneyduskOptions.waterRipples(), wake = HoneyduskOptions.boatWake();
-        if (!ripples && !wake && !HoneyduskOptions.splashes()) return;
-        nowWet.clear();
-        int scanned = 0;
-        for (var entity : level.entitiesForRendering()) {
-            if (++scanned > ENTITY_SCAN) break;
-            double dx = entity.getX() - viewer.getX(), dz = entity.getZ() - viewer.getZ();
-            if (dx * dx + dz * dz > 1024.0 || Math.abs(entity.getY() - viewer.getY()) > 24.0) continue;
-            if (entity instanceof AbstractBoat) {
-                if (wake) boat(entity);
-            } else if (entity.isInWater()) {
-                if (HoneyduskOptions.splashes() && !wet.contains(entity.getId())) splash(entity);
-                nowWet.add(entity.getId());
-                if (ripples) wade(entity);
-            }
-        }
-    }
-
-    private static void splash(Entity entity) {
-        var box = entity.getBoundingBox();
-        double surface = Decals.surface(Mth.floor(entity.getX()), Mth.floor(box.minY), Mth.floor(entity.getZ()));
-        double fall = entity.yo - entity.getY();
-        if (Double.isNaN(surface) || fall < 0.08) return;
-        splashAt(entity.getX(), surface + 0.012, entity.getZ(), Math.max(0.4f, entity.getBbWidth()), (float) Math.min(1.0, fall * 2.2));
-    }
-
-    private static void splashAt(double x, double surface, double z, float wide, float hard) {
-        int crown = 8 + (int) (hard * 10.0f);
-        for (int index = 0; index < crown; index++) {
-            float angle = index / (float) crown * Mth.TWO_PI + RANDOM.nextFloat() * 0.4f;
-            float cos = Mth.cos(angle), sin = Mth.sin(angle), out = 0.035f + RANDOM.nextFloat() * 0.035f + hard * 0.02f;
-            Decals.jet(x + cos * wide * 0.55, surface, z + sin * wide * 0.55, 0.24f + RANDOM.nextFloat() * 0.2f + hard * 0.1f, 22,
-                    cos * out, 0.12f + hard * 0.1f + RANDOM.nextFloat() * 0.05f, sin * out);
-        }
-        int column = 3 + (int) (hard * 5.0f);
-        for (int index = 0; index < column; index++) {
-            Decals.jet(x + (RANDOM.nextDouble() - 0.5) * wide * 0.3, surface, z + (RANDOM.nextDouble() - 0.5) * wide * 0.3,
-                    0.3f + RANDOM.nextFloat() * 0.22f + hard * 0.12f, 30, (RANDOM.nextFloat() - 0.5f) * 0.02f,
-                    0.16f + hard * 0.2f * (index + 1) / column + RANDOM.nextFloat() * 0.04f, (RANDOM.nextFloat() - 0.5f) * 0.02f);
-        }
-        int drops = 8 + (int) (hard * 16.0f);
-        for (int index = 0; index < drops; index++) {
-            float angle = index / (float) drops * Mth.TWO_PI + RANDOM.nextFloat() * 0.5f;
-            float cos = Mth.cos(angle), sin = Mth.sin(angle), speed = 0.05f + hard * 0.09f + RANDOM.nextFloat() * 0.05f;
-            Decals.speck(x + cos * wide * 0.5, surface + 0.1, z + sin * wide * 0.5, surface, cos * speed,
-                    0.16f + hard * 0.14f + RANDOM.nextFloat() * 0.1f, sin * speed, 0.05f + RANDOM.nextFloat() * 0.04f);
-        }
-        // the rings follow one another out, the later ones are sent as their turn comes
-        Decals.ring(x, surface, z, wide * 0.6f, wide + 1.4f + hard * 1.6f, 34, 0.7f);
-        later(5, x, surface, z, wide * 0.5f, wide + 1.1f + hard * 1.3f, 32, 0.55f);
-        later(11, x, surface, z, wide * 0.4f, wide + 0.8f + hard, 30, 0.4f);
-        int foam = Decals.add(Decals.FOAM, Decals.CELL_FOAM + RANDOM.nextInt(2), x, surface, z, wide + 0.3f, wide + 1.1f + hard, 70, 1.0f, 1.0f, 1.0f, 0.9f);
-        Decals.turn(foam, RANDOM.nextInt(4));
-        for (int blob = 0; blob < 3; blob++) {
-            float angle = RANDOM.nextFloat() * Mth.TWO_PI, size = 0.35f + RANDOM.nextFloat() * 0.3f;
-            int drifting = Decals.add(Decals.FOAM, Decals.CELL_FOAM + RANDOM.nextInt(2), x + Mth.cos(angle) * wide * 0.6, surface, z + Mth.sin(angle) * wide * 0.6,
-                    size, size * 1.5f, 70 + RANDOM.nextInt(40), 1.0f, 1.0f, 1.0f, 0.85f);
-            Decals.drift(drifting, Mth.cos(angle) * 0.018f, Mth.sin(angle) * 0.018f);
-            Decals.turn(drifting, RANDOM.nextInt(4));
-        }
-    }
-
-    private static final int LATER = 24;
-    private static final long[] laterDue = new long[LATER];
-    private static final double[] laterX = new double[LATER], laterY = new double[LATER], laterZ = new double[LATER];
-    private static final float[] laterFrom = new float[LATER], laterTo = new float[LATER], laterAlpha = new float[LATER];
-    private static final int[] laterLife = new int[LATER];
-    private static long clock;
-
-    private static void later(int ticks, double x, double y, double z, float from, float to, int lifetime, float alpha) {
-        for (int slot = 0; slot < LATER; slot++) {
-            if (laterDue[slot] > 0L) continue;
-            laterDue[slot] = clock + ticks;
-            laterX[slot] = x;
-            laterY[slot] = y;
-            laterZ[slot] = z;
-            laterFrom[slot] = from;
-            laterTo[slot] = to;
-            laterLife[slot] = lifetime;
-            laterAlpha[slot] = alpha;
-            return;
-        }
-    }
-
-    private static void sendLater() {
-        clock++;
-        for (int slot = 0; slot < LATER; slot++) {
-            if (laterDue[slot] == 0L || laterDue[slot] > clock) continue;
-            laterDue[slot] = 0L;
-            Decals.ring(laterX[slot], laterY[slot], laterZ[slot], laterFrom[slot], laterTo[slot], laterLife[slot], laterAlpha[slot]);
-        }
-    }
-
-    public static boolean testSplash(Minecraft game) {
-        if (game.player == null || !(game.player.pick(12.0, 1.0f, true) instanceof net.minecraft.world.phys.BlockHitResult hit)) return false;
-        var pos = hit.getBlockPos();
-        double surface = Decals.surface(pos.getX(), pos.getY(), pos.getZ());
-        if (Double.isNaN(surface)) return false;
-        splashAt(pos.getX() + 0.5, surface + 0.012, pos.getZ() + 0.5, 0.9f, 1.0f);
-        return true;
-    }
-    private static void wade(Entity entity) {
-        var box = entity.getBoundingBox();
-        double surface = Decals.surface(Mth.floor(entity.getX()), Mth.floor(box.minY), Mth.floor(entity.getZ()));
-        if (Double.isNaN(surface) || surface < box.minY - 0.1 || surface > box.maxY + 0.2) return;
-        surface += 0.012;
-        double stepX = entity.getX() - entity.xo, stepZ = entity.getZ() - entity.zo;
-        double step = Math.sqrt(stepX * stepX + stepZ * stepZ);
-        int beat = entity.tickCount + entity.getId();
-        float width = Math.max(0.4f, entity.getBbWidth());
-        if (step > 0.03) {
-            double ax = stepX / step, az = stepZ / step, sx = -az, sz = ax;
-            // a swimmer going at a good pace draws a fainter, narrower V than a boat
-            if (step > 0.08 && HoneyduskOptions.boatWake()) Wake.trace(entity.getId(), entity.getX(), surface, entity.getZ(), ax, az, width * 0.45, step, 0.6f);
-            if (beat % 5 == 0) {
-                Decals.ring(entity.getX(), surface, entity.getZ(), width * 0.8f, width + 1.6f, 30, 0.65f);
-                later(3, entity.getX(), surface, entity.getZ(), width * 0.5f, width + 0.9f, 24, 0.4f);
-            }
-            if (beat % 2 == 0) {
-                double side = (RANDOM.nextDouble() - 0.5) * width * 0.9;
-                float size = 0.35f + RANDOM.nextFloat() * 0.2f;
-                int foam = Decals.add(Decals.FOAM, Decals.CELL_FOAM + RANDOM.nextInt(2), entity.getX() - ax * width * 0.6 + sx * side, surface,
-                        entity.getZ() - az * width * 0.6 + sz * side, size, size * 1.3f, 60 + RANDOM.nextInt(30), 1.0f, 1.0f, 1.0f, 0.85f);
-                Decals.drift(foam, (float) (sx * side * 0.02), (float) (sz * side * 0.02));
-                Decals.turn(foam, RANDOM.nextInt(4));
-            }
-            if (beat % 3 == 0) {
-                double side = RANDOM.nextBoolean() ? 1.0 : -1.0;
-                Decals.puff(entity.getX() + sx * side * width * 0.5, surface, entity.getZ() + sz * side * width * 0.5,
-                        0.15f + RANDOM.nextFloat() * 0.15f, 12 + RANDOM.nextInt(8), (float) (sx * side * 0.01), (float) (sz * side * 0.01));
-            }
-        } else if (beat % 26 == 0) {
-            // a body at rest breathes a slow ring out now and then
-            Decals.ring(entity.getX(), surface, entity.getZ(), width * 0.7f, width + 1.3f, 40, 0.45f);
-        }
-    }
-
-    private static void boat(Entity boat) {
-        double stepX = boat.getX() - boat.xo, stepZ = boat.getZ() - boat.zo;
-        double step = Math.sqrt(stepX * stepX + stepZ * stepZ);
-        if (step < 0.04) return;
-        double surface = Decals.surface(Mth.floor(boat.getX()), Mth.floor(boat.getY()), Mth.floor(boat.getZ()));
-        if (Double.isNaN(surface) || Math.abs(surface - boat.getY()) > 1.2) return;
-        surface += 0.012;
-        double ax = stepX / step, az = stepZ / step, sx = -az, sz = ax;
-        float speed = (float) Math.min(1.0, step * 5.0);
-        int puffs = 3 + (int) (speed * 5.0f);
-        for (int index = 0; index < puffs; index++) {
-            double along, side;
-            if (RANDOM.nextInt(3) == 0) {
-                // behind the stern
-                along = -0.8 - RANDOM.nextDouble() * 0.6;
-                side = RANDOM.nextDouble() - 0.5;
-            } else {
-                // along a side of the hull
-                along = -0.7 + RANDOM.nextDouble() * 1.3;
-                side = (RANDOM.nextBoolean() ? 1.0 : -1.0) * (0.5 + RANDOM.nextDouble() * 0.3);
-            }
-            // churned along with the hull for a moment, so the puffs heap up around it
-            float size = (0.25f + RANDOM.nextFloat() * 0.3f) * (0.6f + 0.4f * speed);
-            Decals.puff(boat.getX() + ax * along + sx * side, surface, boat.getZ() + az * along + sz * side, size, 10 + RANDOM.nextInt(10),
-                    (float) (sx * side * 0.04 + stepX * 0.55), (float) (sz * side * 0.04 + stepZ * 0.55));
-        }
-        // a smaller puff now and then left behind along the wake
-        if (RANDOM.nextFloat() < 0.3f + speed * 0.5f) {
-            double side = (RANDOM.nextBoolean() ? 1.0 : -1.0) * (0.3 + RANDOM.nextDouble() * 0.4);
-            Decals.puff(boat.getX() - ax + sx * side, surface, boat.getZ() - az + sz * side, 0.15f + RANDOM.nextFloat() * 0.15f,
-                    24 + RANDOM.nextInt(16), (float) (sx * side * 0.05), (float) (sz * side * 0.05));
-        }
-        int specks = 1 + (int) (speed * 2.0f);
-        for (int index = 0; index < specks; index++) {
-            double side = RANDOM.nextBoolean() ? 1.0 : -1.0, out = 0.04 + RANDOM.nextDouble() * 0.05;
-            Decals.speck(boat.getX() + ax * 0.9 + sx * side * 0.35, surface + 0.1, boat.getZ() + az * 0.9 + sz * side * 0.35, surface,
-                    (float) (sx * side * out + stepX * 0.6), 0.1f + RANDOM.nextFloat() * 0.12f * speed, (float) (sz * side * out + stepZ * 0.6),
-                    0.07f + RANDOM.nextFloat() * 0.04f);
-        }
-        if ((boat.tickCount & 1) == 0) {
-            double side = (RANDOM.nextDouble() - 0.5) * 0.8;
-            float size = 0.5f + RANDOM.nextFloat() * 0.3f;
-            int foam = Decals.add(Decals.FOAM, Decals.CELL_FOAM + RANDOM.nextInt(2), boat.getX() - ax * 1.1 + sx * side, surface,
-                    boat.getZ() - az * 1.1 + sz * side, size, size * 1.4f, 80 + RANDOM.nextInt(40), 1.0f, 1.0f, 1.0f, 0.9f);
-            Decals.drift(foam, (float) (sx * side * 0.02), (float) (sz * side * 0.02));
-            Decals.turn(foam, RANDOM.nextInt(4));
-        }
-        Wake.trace(boat.getId(), boat.getX() - ax * 0.7, surface, boat.getZ() - az * 0.7, ax, az, 0.6, step, 1.0f);
-        if ((boat.tickCount & 7) == 0) Decals.ring(boat.getX() - ax * 0.9, surface, boat.getZ() - az * 0.9, 1.0f, 2.5f, 36, 0.6f * speed);
-    }
-
-    public static void testRain(Level level) { rainAsked = level.getGameTime(); }
-
     private static long mistAsked = Long.MIN_VALUE / 2;
 
     public static void testMist(Level level) { mistAsked = level.getGameTime(); }
@@ -718,63 +772,21 @@ public final class Ambience {
         if (thick <= 0.02f) return;
         float windX = Wind.x(level) * 0.03f, windZ = Wind.z(level) * 0.03f;
         // blue-grey in the half light, warming to cream as the sun comes over the land
-        float sun = Mth.clamp(Atmosphere.sunHeight() * 4.0f + 0.3f, 0.0f, 1.0f);
+        float sun = Math.clamp(Atmosphere.sunHeight() * 4.0f + 0.3f, 0.0f, 1.0f);
         float red = 0.78f + 0.22f * sun, green = 0.84f + 0.12f * sun, blue = 1.0f - 0.1f * sun;
         for (int attempt = 0; attempt < 4 && Decals.room(Decals.MOTE); attempt++) {
             if (RANDOM.nextFloat() > 0.12f + thick * 0.22f) continue;
             int x = Mth.floor(viewer.getX()) + RANDOM.nextInt(72) - 36, z = Mth.floor(viewer.getZ()) + RANDOM.nextInt(72) - 36;
             int top = level.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z);
             if (Math.abs(top - viewer.getY()) > 20.0) continue;
-            boolean water = level.getFluidState(POS.set(x, top - 1, z)).getType().isSame(Fluids.WATER);
+            if (level.getBlockState(POS.set(x, top - 1, z)).is(BlockTags.LEAVES)) continue;
+            boolean water = level.getFluidState(POS.set(x, top - 1, z)).is(FluidTags.WATER);
             // over water everywhere, over land only where it lies low, and thinner
             if (!water && (top > level.getSeaLevel() + 3 || RANDOM.nextInt(3) != 0)) continue;
             // a bank lies on the surface, its lower part sunk out of sight, so its foot is level
             float wide = 11.0f + RANDOM.nextFloat() * 9.0f, tall = 2.6f + RANDOM.nextFloat() * 2.2f;
             Decals.bank(x + RANDOM.nextDouble(), top + tall * 0.22 + RANDOM.nextDouble() * 0.5, z + RANDOM.nextDouble(), windX, 0.0004f, windZ, wide, tall,
                     300 + RANDOM.nextInt(200), red, green, blue, (0.11f + RANDOM.nextFloat() * 0.07f) * (0.35f + 0.65f * thick));
-        }
-    }
-
-    private static float askedRain(Level level) {
-        double asked = level.getGameTime() - rainAsked;
-        return asked >= 0.0 && asked < ASKED_RAIN ? (float) Mth.clamp(Math.min(asked / 60.0, (ASKED_RAIN - asked) / 80.0), 0.0, 1.0) : 0.0f;
-    }
-
-    private static void rain(ClientLevel level, Entity viewer, float rain) {
-        if (rain < 0.05f || !HoneyduskOptions.slantedRain()) return;
-        int streaks = (int) (rain * (170.0f + 80.0f * level.getThunderLevel(1.0f)) + RANDOM.nextFloat());
-        // the slant follows the wind and swings with slow gusts, the whole fall leaning together
-        float time = level.getGameTime();
-        float gust = 0.55f + 0.2f * Mth.sin(time * 0.043f) + 0.1f * Mth.sin(time * 0.117f + 1.3f);
-        float windX = Wind.x(level) * gust, windZ = Wind.z(level) * gust;
-        for (int index = 0; index < streaks && Decals.room(Decals.STREAK); index++) {
-            double px = viewer.getX() + (RANDOM.nextDouble() - 0.5) * 38.0, pz = viewer.getZ() + (RANDOM.nextDouble() - 0.5) * 38.0;
-            double py = viewer.getY() - 2.0 + RANDOM.nextDouble() * 16.0;
-            // none falls right before the eyes, where a streak would cross half the view
-            double near = Mth.lengthSquared(px - viewer.getX(), pz - viewer.getZ());
-            if (near < 4.0) continue;
-            int x = Mth.floor(px), z = Mth.floor(pz);
-            int top = level.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z);
-            if (top >= py - 0.5 || py - top > 40.0) continue;
-            if (level.getBiome(POS.set(x, top, z)).value().getPrecipitationAt(POS, level.getSeaLevel()) != Biome.Precipitation.RAIN) continue;
-            var state = level.getBlockState(POS.set(x, top - 1, z));
-            var fluid = state.getFluidState();
-            double ground = top;
-            int leaves = 0;
-            if (fluid.getType().isSame(Fluids.WATER)) {
-                ground = top - 1 + fluid.getHeight(level, POS);
-                leaves = Decals.RAIN_RING;
-            } else if (fluid.isEmpty()) {
-                var shape = state.getCollisionShape(level, POS);
-                if (!shape.isEmpty()) ground = top - 1 + shape.max(net.minecraft.core.Direction.Axis.Y);
-                leaves = Decals.SPLASH;
-            }
-            float dx = windX + (RANDOM.nextFloat() - 0.5f) * 0.05f, dz = windZ + (RANDOM.nextFloat() - 0.5f) * 0.05f;
-            float dy = -1.2f - RANDOM.nextFloat() * 0.35f;
-            double ticks = (py - ground) / -dy;
-            // as wide as it is far, so near and far streaks alike show as thin lines
-            float wide = Mth.clamp((float) Math.sqrt(near) * 0.0045f, 0.014f, 0.085f) * (0.8f + RANDOM.nextFloat() * 0.4f);
-            Decals.streak(px - dx * ticks, py, pz - dz * ticks, dx, dy, dz, ground, leaves, 1.3f + RANDOM.nextFloat() * 1.5f, wide, 0.6f + RANDOM.nextFloat() * 0.35f);
         }
     }
 }

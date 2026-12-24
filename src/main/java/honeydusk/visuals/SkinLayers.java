@@ -13,7 +13,6 @@ import net.minecraft.client.model.geom.ModelLayers;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.model.player.PlayerModel;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
-import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.PlayerModelType;
@@ -33,7 +32,12 @@ public final class SkinLayers {
     private static final String[][] PARTS = {{"head", "hat"}, {"body", "jacket"}, {"right_arm", "right_sleeve"}, {"left_arm", "left_sleeve"},
             {"right_leg", "right_pants"}, {"left_leg", "left_pants"}};
 
-    private static final Map<Identifier, Optional<Figure>> FIGURES = new HashMap<>();
+    // a hub shows thousands of skins, so the ones seen last are kept
+    private static final int KEPT = 256;
+    private static final Map<Identifier, Optional<Figure>> FIGURES = new java.util.LinkedHashMap<>(64, 0.75f, true) {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<Identifier, Optional<Figure>> eldest) { return size() > KEPT; }
+    };
 
     private SkinLayers() {}
 
@@ -61,25 +65,12 @@ public final class SkinLayers {
     }
 
     private static int[] pixels(Identifier skin) throws java.io.IOException {
-        var game = Minecraft.getInstance();
-        NativeImage image, read = null;
-        if (game.getTextureManager().getTexture(skin) instanceof DynamicTexture loaded) {
-            image = loaded.getPixels();
-            if (image == null) return null;
-        } else {
-            var resource = game.getResourceManager().getResource(skin);
-            if (resource.isEmpty()) return null;
-            try (var input = resource.get().open()) {
-                image = read = NativeImage.read(input);
-            }
-        }
-        try {
-            if (image.getWidth() != SIDE || image.getHeight() != SIDE) return new int[0];
-            int[] pixels = new int[SIDE * SIDE];
-            for (int y = 0; y < SIDE; y++) for (int x = 0; x < SIDE; x++) pixels[x + y * SIDE] = image.getPixel(x, y);
-            return pixels;
-        } finally {
-            if (read != null) read.close();
+        int[] noted = SkinPixels.of(skin);
+        if (noted != null) return noted;
+        var resource = Minecraft.getInstance().getResourceManager().getResource(skin);
+        if (resource.isEmpty()) return null;
+        try (var input = resource.get().open(); var image = NativeImage.read(input)) {
+            return SkinPixels.read(image);
         }
     }
 

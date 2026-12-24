@@ -3,7 +3,6 @@ package honeydusk.visuals;
 import honeydusk.HoneyduskOptions;
 import honeydusk.Keys;
 import net.minecraft.client.Minecraft;
-import net.minecraft.util.Mth;
 
 public final class Zoom {
     private static final float LEAST = 1.5f, MOST = 12.0f;
@@ -22,7 +21,7 @@ public final class Zoom {
 
     public static void wheel(double steps) {
         if (!HoneyduskOptions.zoomScroll()) return;
-        times = Mth.clamp(times * (float) Math.pow(1.18, steps), LEAST, MOST);
+        times = Math.clamp(times * (float) Math.pow(1.18, steps), LEAST, MOST);
     }
 
     public static void tick(Minecraft game) {

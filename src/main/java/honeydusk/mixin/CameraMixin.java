@@ -21,6 +21,7 @@ abstract class CameraMixin {
 
     @Inject(method = "update", at = @At("TAIL"))
     private void honeydusk$motion(CallbackInfo info) {
+        if (honeydusk.photo.PhotoMode.on()) return;
         float partialTick = Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(false);
         float roll = CameraMotion.roll(partialTick), dip = CameraMotion.dip(partialTick);
         if (Math.abs(roll) < 1.0e-4f && dip < 1.0e-4f) return;

@@ -1,0 +1,87 @@
+package honeydusk.packs.iris.mixin;
+
+import org.joml.Matrix4f;
+import org.spongepowered.asm.mixin.injection.ModifyArg;
+import honeydusk.packs.iris.uniforms.WorldView;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.PoseStack;
+import honeydusk.packs.iris.Iris;
+import honeydusk.packs.iris.gui.screen.ShaderPackScreen;
+import honeydusk.packs.iris.pipeline.WorldRenderingPipeline;
+import honeydusk.packs.iris.uniforms.CapturedRenderingState;
+import honeydusk.packs.iris.uniforms.SystemTimeUniforms;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.components.debug.DebugEntrySystemSpecs;
+import net.minecraft.client.renderer.FirstPersonHandsAndItemsRenderer;
+import net.minecraft.client.renderer.GameRenderer;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.item.ItemModelResolver;
+import net.minecraft.client.renderer.state.level.FirstPersonHandsAndItemsRenderState;
+import net.minecraft.client.renderer.state.level.PlayerRenderState;
+import net.minecraft.client.resources.model.ModelManager;
+import net.minecraft.util.Util;
+import org.spongepowered.asm.mixin.Final;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyArgs;
+import org.spongepowered.asm.mixin.injection.Redirect;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.invoke.arg.Args;
+
+@Mixin(GameRenderer.class)
+public class MixinGameRenderer {
+	@Shadow
+	@Final
+	private Minecraft minecraft;
+
+	@Inject(method = "render", at = @At("HEAD"))
+	private void iris$startFrame(CallbackInfo ci) {
+		// This allows certain functions like float smoothing to function outside a world.
+		CapturedRenderingState.INSTANCE.setRealTickDelta(this.minecraft.getDeltaTracker().getGameTimeDeltaPartialTick(true));
+		SystemTimeUniforms.COUNTER.beginFrame();
+		SystemTimeUniforms.TIMER.beginFrame(Util.getNanos());
+	}
+
+	@Inject(method = "<init>", at = @At("TAIL"))
+	private void iris$logSystem(Minecraft minecraft, FirstPersonHandsAndItemsRenderer firstPersonHandsAndItemsRenderer,
+		ModelManager modelManager, ItemModelResolver itemModelResolver, CallbackInfo ci) {
+		Iris.logger.info("Hardware information:");
+		Iris.logger.info("CPU: " + DebugEntrySystemSpecs.getCpuInfo());
+		Iris.logger.info("GPU: " + RenderSystem.getDevice().getDeviceInfo().name() + " (" + RenderSystem.getDevice().getDeviceInfo()
+			.backendName() + " " + RenderSystem.getDevice().getDeviceInfo().driverInfo() + ")");
+		Iris.logger.info("OS: " + System.getProperty("os.name") + " (" + System.getProperty("os.version") + ")");
+	}
+
+	@ModifyArgs(method = "render", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/GlobalSettingsUniform;update" + "(IIDJFILnet/minecraft/world/phys/Vec3;Z)V"))
+	private void iris$modifyBlur(Args args) {
+		if (this.minecraft.gui.screen() instanceof ShaderPackScreen sps) {
+			// TODO 1.21.6
+			float f = Math.min(this.minecraft.options.getMenuBackgroundBlurriness(), sps.blurTransition.getAsFloat());
+			args.set(5, (int) f); // TODO what?
+		}
+	}
+
+	@Redirect(method = "renderItemInHand", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer" + "/FirstPersonHandsAndItemsRenderer;submitHandsWithItems(FLcom/mojang/blaze3d/vertex/PoseStack;" + "Lnet/minecraft/client/renderer/SubmitNodeCollector;Lnet/minecraft/client/renderer/state/level/PlayerRenderState;" + "Lnet/minecraft/client/renderer/state/level/FirstPersonHandsAndItemsRenderState;)V"))
+	private void iris$disableVanillaHandRendering(FirstPersonHandsAndItemsRenderer instance, float frameInterp, PoseStack poseStack,
+		SubmitNodeCollector submitNodeCollector, PlayerRenderState playerState, FirstPersonHandsAndItemsRenderState state) {
+		if (Iris.isPackInUseQuick()) {
+			return;
+		}
+
+		instance.submitHandsWithItems(frameInterp, poseStack, submitNodeCollector, playerState, state);
+	}
+
+	@ModifyArg(method = "renderLevel", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/ProjectionMatrixBuffer;getBuffer(Lorg/joml/Matrix4f;)Lcom/mojang/renderpearl/api/buffers/GpuBufferSlice;"))
+	private Matrix4f iris$keepProjection(Matrix4f projection) {
+		WorldView.setProjection(projection);
+		return projection;
+	}
+
+	@Inject(method = "renderLevel", at = @At("TAIL"))
+	private void iris$runColorSpace(CallbackInfo ci) {
+		Iris.getPipelineManager().getPipeline().ifPresent(WorldRenderingPipeline::finalizeGameRendering);
+	}
+
+}

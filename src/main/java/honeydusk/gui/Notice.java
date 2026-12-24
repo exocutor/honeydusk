@@ -6,7 +6,7 @@ import net.minecraft.util.Util;
 // a blue plate that drops in at the top of the play screen when a key throws a switch, and the switch flips on it
 public final class Notice {
     private static final float DROP = 0.28f, FLIP = 0.32f, STAY = 1.9f, LEAVE = 0.22f;
-    private static final int BLUE = 0xFF7CA8E6, PALE = 0xFFF4F8FF, INK = 0xFF2C1E3A, GROOVE = 0xFF5A4A70, HONEY = 0xFFFFC55C;
+    private static final int BLUE = 0xFF7CA8E6, PALE = 0xFFF4F8FF;
     private static String name;
     private static boolean on;
     private static long since = -1L;
@@ -18,6 +18,8 @@ public final class Notice {
         on = nowOn;
         since = Util.getMillis();
     }
+
+    public static boolean showing() { return since >= 0L; }
 
     public static void draw(GuiGraphicsExtractor graphics, int screenWide) {
         if (since < 0L || name == null) return;
@@ -36,22 +38,6 @@ public final class Notice {
         // the switch starts where it was and flips once the plate has landed
         float flip = Math.max(0.0f, Math.min(1.0f, (age - DROP * 0.6f) / FLIP)), eased = 1.0f - (1.0f - flip) * (1.0f - flip) * (1.0f - flip);
         float slid = on ? eased : 1.0f - eased;
-        lever(graphics, left + wide - 31, top + 8, slid);
-    }
-
-    private static void lever(GuiGraphicsExtractor graphics, int left, int middle, float slid) {
-        int right = left + 24, groove = middle - 3, knob = left + Math.round(16.0f * slid);
-        graphics.fill(left, groove, right, groove + 6, INK);
-        graphics.fill(left + 1, groove + 1, right - 1, groove + 5, GROOVE);
-        int honey = Plate.toward(GROOVE, HONEY, slid);
-        if (knob + 4 > left + 1) {
-            graphics.fill(left + 1, groove + 1, knob + 4, groove + 5, honey);
-            graphics.fill(left + 1, groove + 1, knob + 4, groove + 2, Plate.toward(honey, 0xFFFFFFFF, 0.35f * slid));
-        }
-        int top = middle - 5;
-        graphics.fill(knob - 1, top - 1, knob + 9, top + 11, INK);
-        graphics.fill(knob, top, knob + 8, top + 10, 0xFFFFFFFF);
-        graphics.fill(knob, top + 8, knob + 8, top + 10, 0xFFD8CCE0);
-        graphics.fill(knob + 3, top + 3, knob + 5, top + 6, Plate.toward(0xFFD8CCE0, HONEY, slid));
+        SettingsScreen.lever(graphics, left + wide - 31, top + 8, slid, 0.0f, false, 0.0f);
     }
 }

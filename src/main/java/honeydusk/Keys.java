@@ -8,7 +8,7 @@ import net.minecraft.client.Minecraft;
 public final class Keys {
     // Honeydusk's own heading in the controls screen
     private static final KeyMapping.Category OWN = KeyMapping.Category.register(net.minecraft.resources.Identifier.fromNamespaceAndPath("honeydusk", "keys"));
-    private static KeyMapping shaders, zoom, catEyes;
+    private static KeyMapping shaders, zoom, catEyes, photo;
 
     private Keys() {}
 
@@ -16,14 +16,19 @@ public final class Keys {
         if (shaders == null) {
             shaders = new KeyMapping("key.honeydusk.shaders", InputConstants.KEY_F8, OWN);
             zoom = new KeyMapping("key.honeydusk.zoom", InputConstants.KEY_C, OWN);
-            catEyes = new KeyMapping("key.honeydusk.cat_eyes", InputConstants.KEY_G, OWN);
+            catEyes = new KeyMapping("key.honeydusk.cat_eyes", InputConstants.UNKNOWN.getValue(), OWN);
+            photo = new KeyMapping("key.honeydusk.photo", InputConstants.KEY_F7, OWN);
         }
-        return new KeyMapping[] {shaders, zoom, catEyes};
+        return new KeyMapping[] {shaders, zoom, catEyes, photo};
     }
 
     public static String switchKey() { return shaders == null ? "" : shaders.getTranslatedKeyMessage().getString(); }
 
+    public static String photoKey() { return photo == null ? "F7" : photo.getTranslatedKeyMessage().getString(); }
+
     public static boolean zooming() { return zoom != null && zoom.isDown(); }
+
+    public static boolean photo(net.minecraft.client.input.KeyEvent event) { return photo != null && photo.matches(event); }
 
     public static void tick(Minecraft game) {
         if (shaders == null) return;
@@ -36,6 +41,9 @@ public final class Keys {
             HoneyduskOptions.save();
             honeydusk.gui.Notice.show(Words.say("key.honeydusk.cat_eyes"), lit);
         }
+        boolean framed = false;
+        while (photo.consumeClick()) framed = true;
+        if (framed && game.player != null) honeydusk.photo.PhotoMode.press(game);
         boolean pressed = false;
         while (shaders.consumeClick()) pressed = !pressed;
         var player = game.player;

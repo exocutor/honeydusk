@@ -4,6 +4,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import java.util.List;
 import net.minecraft.client.model.Model;
 import net.minecraft.client.renderer.SubmitNodeCollection;
+import net.minecraft.client.renderer.block.dispatch.BlockStateModelPart;
 import net.minecraft.client.resources.model.geometry.BakedQuad;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.client.renderer.feature.ModelFeatureRenderer;
@@ -31,12 +32,17 @@ abstract class EntityPaceCollectMixin {
         if (EntityPace.item((SubmitNodeCollection) (Object) this, stack, context, light, overlay, outline, tints, quads, foil)) info.cancel();
     }
 
+    @Inject(require = 1, method = "submitBlockModel(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/rendertype/RenderType;Ljava/util/List;[IIII)V", at = @At("HEAD"), cancellable = true)
+    private void honeydusk$block(PoseStack stack, RenderType type, List<BlockStateModelPart> parts, int[] tints, int light, int overlay, int outline, CallbackInfo info) {
+        if (EntityPace.block((SubmitNodeCollection) (Object) this, stack, type, parts, tints, light, overlay, outline)) info.cancel();
+    }
+
     @Inject(require = 1, method = "submitShadow", at = @At("HEAD"))
     private void honeydusk$shadow(PoseStack stack, float radius, List<EntityRenderState.ShadowPiece> pieces, CallbackInfo info) {
         EntityPace.shadow((SubmitNodeCollection) (Object) this, stack, radius, pieces);
     }
 
-    @Inject(require = 1, method = {"submitNameTag", "submitText", "submitFlame", "submitLeash", "submitModelPart", "submitMovingBlock", "submitBlockModel",
+    @Inject(require = 1, method = {"submitNameTag", "submitText", "submitFlame", "submitLeash", "submitModelPart", "submitMovingBlock",
             "submitBreakingBlockModel", "submitCustomGeometry", "submitParticleGroup"}, at = @At("HEAD"))
     private void honeydusk$other(CallbackInfo info) {
         EntityPace.other();

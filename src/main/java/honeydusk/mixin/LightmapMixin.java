@@ -19,6 +19,7 @@ abstract class LightmapMixin {
     private void honeydusk$air(LightmapRenderState state, float partialTick, CallbackInfo info) {
         // cat's eyes: the game's own brightness setting, carried far past where its slider ends
         if (HoneyduskOptions.catEyes()) state.brightness = CAT_EYES;
+        Atmosphere.frame(partialTick);
         if (!Atmosphere.ready() || state.skyLightColor == null || state.ambientColor == null || state.blockLightTint == null) return;
         var sky = new Vector3f(state.skyLightColor);
         var ambient = new Vector3f(state.ambientColor);

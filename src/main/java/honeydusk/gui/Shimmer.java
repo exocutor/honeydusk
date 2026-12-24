@@ -22,4 +22,15 @@ public final class Shimmer {
         }
         return result;
     }
+
+    // a line of text whose colours run along it
+    public static void line(net.minecraft.client.gui.GuiGraphicsExtractor graphics, net.minecraft.client.gui.Font font, String text, int left, int top, boolean shadow) {
+        float seconds = (System.nanoTime() % 3_600_000_000_000L) / 1.0e9f;
+        int pen = left;
+        for (int place = 0; place < text.length(); place++) {
+            String letter = text.substring(place, place + 1);
+            graphics.text(font, letter, pen, top, letter(place, seconds), shadow);
+            pen += font.width(letter);
+        }
+    }
 }

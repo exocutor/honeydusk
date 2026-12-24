@@ -5,8 +5,8 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
 import net.minecraft.client.resources.model.geometry.BakedQuad;
-import net.minecraft.util.ARGB;
 import honeydusk.HoneyduskOptions;
+import honeydusk.render.Corners;
 
 public final class LampTints {
     public static boolean on() { return HoneyduskOptions.coloredLight() && !HoneyduskOptions.shaders(); }
@@ -15,7 +15,7 @@ public final class LampTints {
 
     private static final class Found {
         final float[] lamps = new float[MOST * EACH];
-        int count;
+        int count, cornerX, cornerY, cornerZ;
     }
 
     private static final ThreadLocal<Found> FOUND = ThreadLocal.withInitial(Found::new);
@@ -25,6 +25,10 @@ public final class LampTints {
     public static void begin(SectionPos section) {
         var found = FOUND.get();
         found.count = 0;
+        // places are counted from the section's corner, where a float is exact however far out the world is
+        found.cornerX = section.minBlockX();
+        found.cornerY = section.minBlockY();
+        found.cornerZ = section.minBlockZ();
         var level = Minecraft.getInstance().level;
         if (level == null || !on()) return;
         for (int chunkX = section.x() - 1; chunkX <= section.x() + 1; chunkX++) {
@@ -43,9 +47,9 @@ public final class LampTints {
                             if (light < 4 || found.count == MOST) continue;
                             float[] hue = PostLights.hue(state.getBlock());
                             int at = found.count++ * EACH;
-                            found.lamps[at] = chunkX * 16 + x + 0.5f;
-                            found.lamps[at + 1] = sectionY * 16 + y + 0.5f;
-                            found.lamps[at + 2] = chunkZ * 16 + z + 0.5f;
+                            found.lamps[at] = chunkX * 16 + x - found.cornerX + 0.5f;
+                            found.lamps[at + 1] = sectionY * 16 + y - found.cornerY + 0.5f;
+                            found.lamps[at + 2] = chunkZ * 16 + z - found.cornerZ + 0.5f;
                             found.lamps[at + 3] = hue[0];
                             found.lamps[at + 4] = hue[1];
                             found.lamps[at + 5] = hue[2];
@@ -61,13 +65,14 @@ public final class LampTints {
     public static void end() { FOUND.get().count = 0; }
 
     public static void tint(BlockPos block, BakedQuad quad, QuadInstance face) {
+        Corners.untinted(face);
         var found = FOUND.get();
         if (found.count == 0) return;
         for (int corner = 0; corner < 4; corner++) {
             float lit = ((face.getLightCoords(corner) & 0xFFFF) >> 4) / 15.0f;
             if (lit <= 0.0f) continue;
             var place = quad.position(corner);
-            float x = block.getX() + place.x(), y = block.getY() + place.y(), z = block.getZ() + place.z();
+            float x = block.getX() - found.cornerX + place.x(), y = block.getY() - found.cornerY + place.y(), z = block.getZ() - found.cornerZ + place.z();
             float red = 0.0f, green = 0.0f, blue = 0.0f, reached = 0.0f;
             for (int at = 0; at < found.count * EACH; at += EACH) {
                 float dx = found.lamps[at] - x, dy = found.lamps[at + 1] - y, dz = found.lamps[at + 2] - z, reach = found.lamps[at + 6];
@@ -86,7 +91,7 @@ public final class LampTints {
             int r = Math.round(255.0f * (1.0f - share * (1.0f - red / most)));
             int g = Math.round(255.0f * (1.0f - share * (1.0f - green / most)));
             int b = Math.round(255.0f * (1.0f - share * (1.0f - blue / most)));
-            face.setColor(corner, ARGB.multiply(face.getColor(corner), 0xFF000000 | r << 16 | g << 8 | b));
+            Corners.tint(face, corner, r, g, b);
         }
     }
 }

@@ -1,0 +1,17 @@
+{
+  "iris.shaders.toggled": "用以%s之影！",
+  "options.iris.apply": "然",
+  "options.iris.openShaderPackFolder": "啟影囊之資料夾……",
+  "options.iris.shaderPackSelection": "影囊……",
+  "options.iris.shaderPackSelection.title": "影囊",
+  "options.iris.shaderPackSelection.addedPack": "旣添影囊 \"%s\"",
+  "options.iris.shaderPackSelection.addedPacks": "旣添影囊 %s ",
+  "options.iris.shaderPackSelection.failedAdd": "非可行之影囊",
+  "options.iris.shaderPackSelection.failedAddSingle": "「%s」者，非可行之影囊也",
+  "options.iris.shaderPackSelection.copyError": "弗能添新影囊 \"%s\"",
+  "options.iris.shaderPackSelection.copyErrorAlreadyExists": "\"%s\" 旣存於影囊資料夾中！",
+  "options.iris.shaders.disabled": "影：關",
+  "options.iris.shaders.enabled": "影：開",
+  "pack.iris.select.title": "擇",
+  "pack.iris.list.label": "曳影囊於此"
+}

@@ -2,6 +2,7 @@ package honeydusk.light;
 
 import com.mojang.blaze3d.buffers.Std140Builder;
 import honeydusk.HoneyduskOptions;
+import honeydusk.budget.Meter;
 import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -38,6 +39,8 @@ public final class PostLights {
     private static final float[] shown = new float[TRACKED];
     private static final boolean[] seen = new boolean[TRACKED];
     private static final Entity[] who = new Entity[TRACKED];
+    // how far each lies from the camera, squared
+    private static final double[] away = new double[TRACKED];
     private static int tracked;
     private static long lastNanos;
     private static Object scannedWorld;
@@ -46,6 +49,7 @@ public final class PostLights {
     // what the frame takes: place from the camera and reach, then colour and how much light it adds
     private static final float[] place = new float[MAX * 4], color = new float[MAX * 4];
     private static int count;
+    private static float reach;
     private static float hueStrength, carriedStrength;
 
     private PostLights() {}
@@ -54,10 +58,17 @@ public final class PostLights {
         return HoneyduskOptions.shaders() && (HoneyduskOptions.dynamicLights() || HoneyduskOptions.coloredLight());
     }
 
+    public static void forget() {
+        java.util.Arrays.fill(who, null);
+        tracked = 0;
+        scannedWorld = null;
+    }
+
     private static int kindOf(String name) {
         if (name.contains("lava")) return LAVA;
         if (name.contains("magma")) return EMBER;
-        if (name.contains("soul") || name.contains("sea_") || name.contains("conduit") || name.contains("beacon") || name.contains("sculk")
+        // the end portal's own stars are blue-green
+        if (name.startsWith("end_portal") || name.contains("soul") || name.contains("sea_") || name.contains("conduit") || name.contains("beacon") || name.contains("sculk")
                 || name.contains("glow_lichen") || name.contains("glow_squid") || name.contains("glow_ink") || name.contains("prismarine")
                 || name.contains("allay") || name.contains("vex")) return CYAN;
         if (name.contains("verdant") || name.contains("experience") || name.contains("slime") || name.contains("firefly")) return GREEN;
@@ -126,6 +137,7 @@ public final class PostLights {
 
     public static void gather(Minecraft game, Vec3 camera, float partialTick, float sunlit) {
         count = 0;
+        reach = 0.0f;
         var world = game.level;
         if (world == null || !active()) return;
         long now = honeydusk.Clock.nanos();
@@ -133,7 +145,7 @@ public final class PostLights {
         lastNanos = now;
         float up = seconds / 0.4f, down = seconds / 0.7f;
         hueStrength = 1.0f - 0.8f * sunlit;
-        carriedStrength = 1.0f - 0.7f * sunlit;
+        carriedStrength = (1.0f - 0.7f * sunlit) * HoneyduskOptions.carriedStrength();
 
         long tick = world.getGameTime();
         if (scannedWorld != world || scannedTick != tick) {
@@ -198,45 +210,50 @@ public final class PostLights {
             }
         }
         // the lights nearest the camera, each fades with distance long before it could be crowded out
-        boolean[] taken = new boolean[tracked];
+        for (int slot = 0; slot < tracked; slot++) away[slot] = Mth.lengthSquared(atX[slot] - camera.x, atY[slot] - camera.y, atZ[slot] - camera.z);
         for (int pick = 0; pick < MAX; pick++) {
             int best = -1;
             double bestDistance = Double.MAX_VALUE;
             for (int slot = 0; slot < tracked; slot++) {
-                if (taken[slot]) continue;
-                double distance = Mth.lengthSquared(atX[slot] - camera.x, atY[slot] - camera.y, atZ[slot] - camera.z);
-                if (distance < bestDistance) {
-                    bestDistance = distance;
+                if (away[slot] < bestDistance) {
+                    bestDistance = away[slot];
                     best = slot;
                 }
             }
             if (best < 0) break;
-            taken[best] = true;
+            away[best] = Double.MAX_VALUE;
             var hue = HUES[kind[best]];
-            float far = smooth(1.0f - Mth.clamp(((float) Math.sqrt(bestDistance) - 40.0f) / 16.0f, 0.0f, 1.0f));
+            float far = smooth(1.0f - Math.clamp(((float) Math.sqrt(bestDistance) - 40.0f) / 16.0f, 0.0f, 1.0f));
             int at = count * 4;
             place[at] = (float) (atX[best] - camera.x);
             place[at + 1] = (float) (atY[best] - camera.y);
             place[at + 2] = (float) (atZ[best] - camera.z);
             // even a faint light reaches a few blocks
-            place[at + 3] = 3.0f + level[best] * 0.8f;
+            place[at + 3] = (3.0f + level[best] * 0.8f) * (0.5f + 0.5f * HoneyduskOptions.carriedStrength());
             color[at] = hue[0];
             color[at + 1] = hue[1];
             color[at + 2] = hue[2];
             color[at + 3] = smooth(shown[best]) * far * (0.35f + 0.65f * level[best] / 15.0f);
+            reach = Math.max(reach, (float) Math.sqrt(bestDistance) + place[at + 3]);
             count++;
         }
     }
 
     private static float smooth(float share) {
-        float clamped = Mth.clamp(share, 0.0f, 1.0f);
+        float clamped = Math.clamp(share, 0.0f, 1.0f);
         return clamped * clamped * (3.0f - 2.0f * clamped);
+    }
+
+    // a carried light flickers a little, each at its own moment
+    private static float flicker(int index, float time) {
+        if (!HoneyduskOptions.breathingLight()) return 1.0f;
+        return (float) (1.0 - 0.07 * (1.0 + Math.sin(time * 9.0 + index * 2.4) * Math.sin(time * 5.3 + index)));
     }
 
     public static int count() { return count; }
 
-    public static void write(Std140Builder block) {
-        block.putVec4(count, LightVolume.lit() ? hueStrength : 0.0f, carriedStrength, 0.0f);
+    public static void write(Std140Builder block, float time) {
+        block.putVec4(Meter.mutes("dynamic-lights") ? 0 : count, LightVolume.lit() && !Meter.mutes("colored-light") ? hueStrength : 0.0f, carriedStrength, reach * reach);
         for (int index = 0; index < MAX; index++) {
             int at = index * 4;
             if (index < count) block.putVec4(place[at], place[at + 1], place[at + 2], place[at + 3]);
@@ -244,7 +261,7 @@ public final class PostLights {
         }
         for (int index = 0; index < MAX; index++) {
             int at = index * 4;
-            if (index < count) block.putVec4(color[at], color[at + 1], color[at + 2], color[at + 3]);
+            if (index < count) block.putVec4(color[at], color[at + 1], color[at + 2], color[at + 3] * flicker(index, time));
             else block.putVec4(0.0f, 0.0f, 0.0f, 0.0f);
         }
     }

@@ -51,7 +51,7 @@ public final class Halos {
         wait = EVERY;
         int found = find(level, viewer);
         int count = choose(found);
-        float daylight = level.dimensionType().hasSkyLight() ? Mth.clamp(Atmosphere.sunHeight() * 2.0f + 0.5f, 0.0f, 1.0f) : 0.0f;
+        float daylight = level.dimensionType().hasSkyLight() ? Math.clamp(Atmosphere.sunHeight() * 2.0f + 0.5f, 0.0f, 1.0f) : 0.0f;
         next.clear();
         for (int at = 0; at < count; at++) {
             int lamp = chosen[at];
@@ -117,8 +117,11 @@ public final class Halos {
                 for (int sectionY = midY - 2; sectionY <= midY + 2; sectionY++) {
                     int index = chunk.getSectionIndexFromSectionY(sectionY);
                     if (index < 0 || index >= chunk.getSectionsCount()) continue;
+                    double offX = Math.max(0.0, Math.max(chunkX * 16 - eyeX, eyeX - chunkX * 16 - 16)), offY = Math.max(0.0, Math.max(sectionY * 16 - eyeY, eyeY - sectionY * 16 - 16)),
+                            offZ = Math.max(0.0, Math.max(chunkZ * 16 - eyeZ, eyeZ - chunkZ * 16 - 16));
+                    if (offX * offX + offY * offY + offZ * offZ > REACH * REACH) continue;
                     var blocks = chunk.getSection(index);
-                    if (blocks.hasOnlyAir() || !blocks.getStates().maybeHas(state -> state.getLightEmission() >= DIMMEST)) continue;
+                    if (blocks.hasOnlyAir() || !blocks.getStates().maybeHas(state -> state.getLightEmission() >= DIMMEST && state.getFluidState().isEmpty())) continue;
                     for (int y = 0; y < 16; y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
                         var state = blocks.getBlockState(x, y, z);
                         int light = state.getLightEmission();

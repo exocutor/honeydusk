@@ -12,7 +12,7 @@ public final class FrameCamera {
     static final float[] fogColor = new float[3];
     // where the fog starts and where it closes in, in blocks, 0 when it is not known
     static float fogStart, fogEnd;
-    static FogType medium = FogType.NONE;
+    public static FogType medium = FogType.NONE;
     static Vec3 pos = Vec3.ZERO;
 
     private FrameCamera() {}

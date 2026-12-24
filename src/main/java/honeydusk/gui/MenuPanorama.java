@@ -3,13 +3,12 @@ package honeydusk.gui;
 import com.mojang.blaze3d.platform.NativeImage;
 import honeydusk.Honeydusk;
 import honeydusk.HoneyduskOptions;
+import honeydusk.render.Picture;
 import java.io.IOException;
 import java.util.concurrent.CompletableFuture;
 import javax.imageio.ImageIO;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Util;
 
@@ -53,7 +52,6 @@ public final class MenuPanorama {
             unreadable = true;
             return false;
         }
-        var textures = Minecraft.getInstance().getTextureManager();
         for (int view = 0; view < VIEWS; view++) {
             var image = new NativeImage(NativeImage.Format.RGBA, WIDTH, HEIGHT, false);
             int[] pixels = views[view];
@@ -61,8 +59,7 @@ public final class MenuPanorama {
                 for (int x = 0; x < WIDTH; x++) image.setPixel(x, y, pixels[y * WIDTH + x] | 0xFF000000);
             }
             var id = Identifier.fromNamespaceAndPath("honeydusk", "panorama/" + view);
-            int index = view;
-            textures.register(id, new DynamicTexture(() -> "Honeydusk panorama " + index, image));
+            Picture.show("Honeydusk panorama " + view, id, image);
             TEXTURES[view] = id;
         }
         loaded = true;
@@ -92,7 +89,7 @@ public final class MenuPanorama {
         pose.pushMatrix();
         pose.translate(width * 0.5f + slide, height * 0.5f);
         pose.scale(scale, scale);
-        graphics.blit(RenderPipelines.GUI_TEXTURED, TEXTURES[view], -WIDTH / 2, -HEIGHT / 2, 0.0f, 0.0f, WIDTH, HEIGHT, WIDTH, HEIGHT, WIDTH, HEIGHT, color);
+        graphics.blit(GuiPipeline.TEXTURED, TEXTURES[view], -WIDTH / 2, -HEIGHT / 2, 0.0f, 0.0f, WIDTH, HEIGHT, WIDTH, HEIGHT, WIDTH, HEIGHT, color);
         pose.popMatrix();
     }
 }
