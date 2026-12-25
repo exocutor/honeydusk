@@ -2,8 +2,13 @@
 build/
 buildshots/
 
-# local tooling: asset generators and test scripts
-tools/
+# local tooling: asset generators and test scripts, all but what the build needs
+tools/*
+!tools/packs/
+tools/packs/*
+!tools/packs/build.sh
+!tools/packs/game.interfaces
+!tools/packs/*.java
 
 # editor files
 *.iml

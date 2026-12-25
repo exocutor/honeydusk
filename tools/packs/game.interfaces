@@ -1,0 +1,6 @@
+com/mojang/blaze3d/pipeline/RenderTarget honeydusk/packs/iris/mixinterface/RenderTargetInterface
+com/mojang/renderpearl/api/textures/GpuTexture honeydusk/packs/iris/mixinterface/GpuTextureInterface
+com/mojang/renderpearl/backend/api/RenderPassBackend honeydusk/packs/iris/mixinterface/RenderPassInterface
+com/mojang/renderpearl/api/commands/RenderPass honeydusk/packs/iris/mixinterface/RenderPassInterface
+net/minecraft/client/renderer/rendertype/RenderType honeydusk/packs/iris/mixinterface/RenderTypeInterface
+net/minecraft/client/renderer/FirstPersonHandsAndItemsRenderer honeydusk/packs/iris/mixinterface/ItemInHandInterface
