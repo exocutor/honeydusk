@@ -28,6 +28,10 @@ final class Space {
     int besideLeft, besideRight;
     // the lowest edge above the hearts, the food, the air and a mount's hearts
     int aboveBars;
+    // where the chat's lines begin, the bottom of the screen when there are none
+    int chatTop;
+    // how far down the lines reach that stay on without the debug screen
+    int debugBottom;
     int chatRight, subtitlesTop, sidebarTop, sidebarBottom;
     boolean open;
 
@@ -77,11 +81,33 @@ final class Space {
         var said = ((ChatAccess) chat).honeydusk$lines();
         boolean spoken = options.chatVisibility().get() != ChatVisiblity.HIDDEN && !said.isEmpty() && (chat.isChatFocused() || ticks - said.get(0).addedTime() < 200);
         chatRight = spoken ? (int) Math.ceil(ChatComponent.getWidth(options.chatWidth().get()) + 12.0 * options.chatScale().get()) : 0;
+        double lineTall = 9.0 * (options.chatLineSpacing().get() + 1.0);
+        int chatTall = ChatComponent.getHeight((chat.isChatFocused() ? options.chatHeightFocused() : options.chatHeightUnfocused()).get());
+        long told = !spoken ? 0L : chat.isChatFocused() ? said.size() : said.stream().filter(line -> ticks - line.addedTime() < 200).count();
+        chatTop = spoken ? tall - 41 - (int) Math.ceil(Math.min(told, (long) (chatTall / lineTall)) * lineTall * options.chatScale().get()) : tall;
+        debugBottom = game.debugEntries.isOverlayVisible() ? 0 : game.debugEntries.getCurrentlyEnabled().size() * 10;
         int lines = options.showSubtitles().get() ? ((SubtitlesAccess) subtitles).honeydusk$audible().size() : 0;
         subtitlesTop = lines == 0 ? tall : tall - 35 - (lines - 1) * 10 - 6;
         sidebarBottom = sidebarLines == 0 ? 0 : tall / 2 + sidebarLines * 9 / 3 + 1;
         sidebarTop = sidebarLines == 0 ? 0 : sidebarBottom - sidebarLines * 9 - 11;
         var screen = game.gui.screen();
         open = (screen == null || screen instanceof ChatScreen) && !game.debugEntries.isOverlayVisible();
+    }
+
+    interface Taken {
+        void take(float left, float top, float right, float bottom);
+    }
+
+    // everything on the play screen that nothing may be laid over
+    void taken(Taken into) {
+        into.take(wide / 2 - HOTBAR - besideLeft, aboveBars - 14, wide / 2 + HOTBAR + besideRight, tall);
+        into.take(wide / 2 - 9, tall / 2 - 9, wide / 2 + 9, tall / 2 + 9);
+        if (chatRight > 0) into.take(0, chatTop, chatRight, tall - 38);
+        if (bossBottom > 0) into.take(wide / 2 - HOTBAR - 2, 0, wide / 2 + HOTBAR + 2, bossBottom);
+        if (noticeBottom > 0) into.take(wide / 2 - 110, 0, wide / 2 + 110, noticeBottom);
+        if (effectsBottom > 0) into.take(effectsLeft, 0, wide, effectsBottom);
+        if (toastsBottom > 0) into.take(toastsLeft, 0, wide, toastsBottom);
+        if (sidebarBottom > 0) into.take(wide - 130, sidebarTop, wide, sidebarBottom);
+        if (subtitlesTop < tall) into.take(wide - 160, subtitlesTop, wide, tall - 30);
     }
 }

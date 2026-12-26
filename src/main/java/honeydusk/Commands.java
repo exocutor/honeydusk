@@ -171,6 +171,10 @@ public final class Commands {
                 player.sendSystemMessage(Component.literal(Words.say("honeydusk.command.chat_first")));
                 answer = Words.say("honeydusk.command.chat_second");
             }
+        } else if (words.length == 3 && words[1].equals("test") && words[2].equals("frames")) {
+            boolean shown = !honeydusk.burden.Burden.on();
+            honeydusk.burden.Burden.show(shown);
+            answer = Words.say(shown ? "honeydusk.command.frames" : "honeydusk.command.frames_off");
         } else if (words.length >= 3 && words.length <= 4 && words[1].equals("test") && words[2].equals("photo")) {
             answer = Words.say(honeydusk.photo.PhotoMode.test(game, words.length == 4 ? words[3] : ""));
         } else if (words.length == 3 && words[1].equals("test") && honeydusk.hud.Helpers.test(words[2], game) instanceof String told) {

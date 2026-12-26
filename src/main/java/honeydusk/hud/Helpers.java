@@ -27,11 +27,15 @@ public final class Helpers {
     }
 
     public static void draw(GuiGraphicsExtractor graphics, BossHealthOverlay bosses, SubtitleOverlay subtitles, ChatComponent chat, int ticks) {
-        if (!LookPlate.wanted() && !GearPlate.wanted() && !PickupNotes.wanted()) return;
+        if (!LookPlate.wanted() && !GearPlate.wanted() && !PickupNotes.wanted() && !BurdenView.wanted()) return;
         var game = Minecraft.getInstance();
         if (game.player == null || game.level == null) return;
         SPACE.read(game, graphics.guiWidth(), graphics.guiHeight(), bosses, subtitles, chat, ticks);
         graphics.nextStratum();
+        if (BurdenView.wanted()) {
+            BurdenView.draw(graphics, SPACE);
+            graphics.nextStratum();
+        }
         GearPlate.draw(graphics, SPACE);
         PickupNotes.draw(graphics, SPACE);
         LookPlate.draw(graphics, SPACE);

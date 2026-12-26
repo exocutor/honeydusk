@@ -14,7 +14,9 @@ final class Signs {
     static final int INK = 0xFF2C1E3A, PALE = 0xFFF4F8FF, GROUND = 0xFF1B2236, GROOVE = 0xFF3A3352;
     static final int BLUE = 0xFF88BAEE, LAVENDER = 0xFFB69EEA, PINK = 0xFFEE9CC4, YELLOW = 0xFFF0D480, GREEN = 0xFF96D6AC, PEACH = 0xFFF6B68C, ROSE = 0xFFEE9CA0;
     static final int HONEY = 0xFFFFC55C, GOOD = 0xFF4FB866, WARN = 0xFFE0A030, BAD = 0xFFE0605A;
-    static final char TICK = 'v', CROSS = 'x', GLASS = 'g', DROP = 'D', HALF_DROP = 'd', ENDLESS = '~';
+    static final char TICK = 'v', CROSS = 'x', GLASS = 'g', DROP = 'D', HALF_DROP = 'd', ENDLESS = '~', HERE = 'o';
+    // the eight ways from straight ahead on, clockwise
+    static final String WAYS = "↑↗→↘↓↙←↖";
 
     private static final int CELL = 8;
     // each sign as its letter and its rows, '#' for what takes the colour asked for, the letters of the honey for its own
@@ -27,6 +29,11 @@ final class Signs {
             {"M", "#...#", "##.##", "#.#.#", "#...#", "#...#"}, {"I", "#", "#", "#", "#", "#"}, {"V", "#.#", "#.#", "#.#", "#.#", ".#."}, {"X", "#.#", "#.#", ".#.", "#.#", "#.#"},
             {"v", ".....", "....#", "...#.", "#.#..", ".#..."}, {"x", "#...#", ".#.#.", "..#..", ".#.#.", "#...#"}, {"g", "#####", ".#.#.", "..#..", ".#.#.", "#####"},
             {"~", ".......", ".##.##.", "#..#..#", ".##.##.", "......."},
+            {"↑", "...#...", "..###..", ".#####.", "#######", "..###..", "..###..", "..###.."}, {"↗", "..#####", "...####", "...####", "..#####", ".###..#", "###....", ".#....."},
+            {"→", "...#...", "...##..", "######.", "#######", "######.", "...##..", "...#..."}, {"↘", ".#.....", "###....", ".###..#", "..#####", "...####", "...####", "..#####"},
+            {"↓", "..###..", "..###..", "..###..", "#######", ".#####.", "..###..", "...#..."}, {"↙", ".....#.", "....###", "#..###.", "#####..", "####...", "####...", "#####.."},
+            {"←", "...#...", "..##...", ".######", "#######", ".######", "..##...", "...#..."}, {"↖", "#####..", "####...", "####...", "#####..", "#..###.", "....###", ".....#."},
+            {"o", ".......", "..###..", ".#####.", ".##.##.", ".#####.", "..###..", "......."},
             {"D", "...b...", "..bhb..", ".bylhb.", "bylhhhb", "bylhhhb", "bhhhhhb", ".bbbbb."},
             {"d", "...b...", "..bhb..", ".bgghb.", "bggghhb", "bggghhb", "bggghhb", ".bbbbb."}};
     private static final Char2IntOpenHashMap PLACES = new Char2IntOpenHashMap();

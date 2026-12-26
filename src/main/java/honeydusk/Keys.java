@@ -1,6 +1,7 @@
 package honeydusk;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import honeydusk.render.LandAgain;
 import honeydusk.visuals.Zoom;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
@@ -8,7 +9,7 @@ import net.minecraft.client.Minecraft;
 public final class Keys {
     // Honeydusk's own heading in the controls screen
     private static final KeyMapping.Category OWN = KeyMapping.Category.register(net.minecraft.resources.Identifier.fromNamespaceAndPath("honeydusk", "keys"));
-    private static KeyMapping shaders, zoom, catEyes, photo;
+    private static KeyMapping shaders, zoom, catEyes, photo, frames;
 
     private Keys() {}
 
@@ -18,8 +19,9 @@ public final class Keys {
             zoom = new KeyMapping("key.honeydusk.zoom", InputConstants.KEY_C, OWN);
             catEyes = new KeyMapping("key.honeydusk.cat_eyes", InputConstants.UNKNOWN.getValue(), OWN);
             photo = new KeyMapping("key.honeydusk.photo", InputConstants.KEY_F7, OWN);
+            frames = new KeyMapping("key.honeydusk.frames", InputConstants.UNKNOWN.getValue(), OWN);
         }
-        return new KeyMapping[] {shaders, zoom, catEyes, photo};
+        return new KeyMapping[] {shaders, zoom, catEyes, photo, frames};
     }
 
     public static String switchKey() { return shaders == null ? "" : shaders.getTranslatedKeyMessage().getString(); }
@@ -44,6 +46,9 @@ public final class Keys {
         boolean framed = false;
         while (photo.consumeClick()) framed = true;
         if (framed && game.player != null) honeydusk.photo.PhotoMode.press(game);
+        boolean asked = false;
+        while (frames.consumeClick()) asked = !asked;
+        if (asked && game.player != null) honeydusk.burden.Burden.show(!honeydusk.burden.Burden.on());
         boolean pressed = false;
         while (shaders.consumeClick()) pressed = !pressed;
         var player = game.player;
@@ -52,7 +57,7 @@ public final class Keys {
         HoneyduskOptions.set("visuals", on);
         HoneyduskOptions.save();
         // what the visuals put into the land's meshes goes in or out as the land is meshed again
-        game.levelExtractor.allChanged();
+        LandAgain.ask();
         honeydusk.gui.Notice.show(Words.say("honeydusk.screen.visuals"), on);
     }
 }
