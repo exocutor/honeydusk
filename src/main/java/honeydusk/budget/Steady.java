@@ -13,7 +13,7 @@ public final class Steady {
         SIZE("size", 1.0f, 0.85f, 0.7f, 0.5f),
         SHADE("shade", 1.0f, 0.8f, 0.6f, 0.45f),
         CLOUDS("clouds", 1.0f, 0.0f),
-        WORLD("world", 1.0f, 0.95f, 0.9f, 0.85f, 0.8f, 0.75f, 0.7f, 0.65f, 0.6f, 0.55f, 0.5f);
+        WORLD("world", 1.0f, 0.7f, 0.6f, 0.5f);
 
         final String name;
         final float[] stops;
@@ -25,8 +25,8 @@ public final class Steady {
     }
 
     // the order things are lowered in, what is seen least first
-    private static final Knob[] LADDER = {Knob.FAR, Knob.SPRITES, Knob.SIZE, Knob.SHADE, Knob.WORLD, Knob.FAR, Knob.SIZE, Knob.WORLD, Knob.CLOUDS, Knob.SPRITES, Knob.SHADE, Knob.WORLD,
-            Knob.SIZE, Knob.WORLD, Knob.FAR, Knob.WORLD, Knob.SHADE, Knob.WORLD, Knob.SPRITES, Knob.WORLD, Knob.WORLD, Knob.WORLD, Knob.WORLD, Knob.WORLD};
+    private static final Knob[] LADDER = {Knob.FAR, Knob.SPRITES, Knob.SIZE, Knob.SHADE, Knob.WORLD, Knob.FAR, Knob.SIZE, Knob.CLOUDS, Knob.SPRITES, Knob.SHADE, Knob.WORLD,
+            Knob.SIZE, Knob.FAR, Knob.SHADE, Knob.WORLD, Knob.SPRITES};
 
     // seconds one look at the load lasts, how many of them in a row must be too long, and how long there must be room before anything comes back
     private static final double LOOK = 0.4;
@@ -87,7 +87,11 @@ public final class Steady {
     // how solid the layers above the main clouds are, 0 when they are gone
     public static float clouds() { return at(Knob.CLOUDS); }
 
-    static float world() { return active ? Math.max(HoneyduskOptions.worldShare(), at(Knob.WORLD)) : 1.0f; }
+    // gathering the world's detail costs the same at every size, so a picture nearly as large as the screen would gain nothing
+    static float world() {
+        float share = Math.max(HoneyduskOptions.worldShare(), Math.round(at(Knob.WORLD) * 20.0f) / 20.0f);
+        return share > 0.81f ? 1.0f : share;
+    }
 
     static void rest() {
         if (!active) return;
@@ -225,7 +229,7 @@ public final class Steady {
             case SIZE -> HoneyduskOptions.shaders();
             case SHADE -> HoneyduskOptions.sunShadows();
             case CLOUDS -> HoneyduskOptions.cloudLayers() && HoneyduskOptions.cloudCount() > 1;
-            case WORLD -> HoneyduskOptions.worldScale() && knob.stops[stop[knob.ordinal()] + 1] >= HoneyduskOptions.worldShare() - 0.001f;
+            case WORLD -> HoneyduskOptions.worldScale() && knob.stops[stop[knob.ordinal()]] > HoneyduskOptions.worldShare() + 0.001f;
         };
     }
 

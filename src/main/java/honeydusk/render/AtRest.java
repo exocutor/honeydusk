@@ -1,5 +1,6 @@
 package honeydusk.render;
 
+import honeydusk.visuals.BodyShadows;
 import honeydusk.visuals.Lids;
 import java.util.Collections;
 import java.util.IdentityHashMap;
@@ -79,13 +80,16 @@ public final class AtRest {
             state = block.getBlockState();
             other = other(block, state);
             otherState = other == null ? null : level.getBlockState(other);
-            light = light(block.getBlockPos());
+            light = shown(block.getBlockPos());
             otherLight = other == null ? 0 : light(other);
             first = first(block);
             second = second(block);
         }
 
         private int light(BlockPos at) { return LightSpots.at(level, at.getX(), at.getY(), at.getZ()); }
+
+        // the light it is drawn in, the shade of the land taken off
+        private int shown(BlockPos at) { return BodyShadows.shaded(light(at), at); }
 
         @Override
         boolean sameNow() {
@@ -94,7 +98,7 @@ public final class AtRest {
 
         @Override
         boolean sameInWorld() {
-            return block.getBlockState() == state && still(block) && light(block.getBlockPos()) == light
+            return block.getBlockState() == state && still(block) && shown(block.getBlockPos()) == light
                     && (other == null || level.getBlockState(other) == otherState && light(other) == otherLight && still(level.getBlockEntity(other)))
                     && Objects.equals(first(block), first) && Objects.equals(second(block), second);
         }

@@ -68,6 +68,7 @@ public final class LampTints {
         Corners.untinted(face);
         var found = FOUND.get();
         if (found.count == 0) return;
+        float strength = HoneyduskOptions.lampStrength();
         for (int corner = 0; corner < 4; corner++) {
             float lit = ((face.getLightCoords(corner) & 0xFFFF) >> 4) / 15.0f;
             if (lit <= 0.0f) continue;
@@ -87,7 +88,7 @@ public final class LampTints {
             }
             if (reached < 0.02f) continue;
             float most = Math.max(red, Math.max(green, blue));
-            float share = 0.5f * Math.min(1.0f, reached * 1.3f) * lit;
+            float share = Math.min(1.0f, 0.5f * Math.min(1.0f, reached * 1.3f) * lit * strength);
             int r = Math.round(255.0f * (1.0f - share * (1.0f - red / most)));
             int g = Math.round(255.0f * (1.0f - share * (1.0f - green / most)));
             int b = Math.round(255.0f * (1.0f - share * (1.0f - blue / most)));

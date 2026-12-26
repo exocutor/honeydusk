@@ -62,8 +62,9 @@ public final class Draw {
         return RenderSystem.getDevice().getDeviceInfo().name().toLowerCase(java.util.Locale.ROOT);
     }
 
+    // the colour is multiplied and the alpha stays
     public static BlendFunction multiplying() {
-        return new BlendFunction(BlendFactor.DST_COLOR, BlendFactor.SRC_COLOR);
+        return new BlendFunction(BlendFactor.DST_COLOR, BlendFactor.SRC_COLOR, BlendFactor.ZERO, BlendFactor.ONE);
     }
 
     public static BufferBuilder builder(ByteBufferBuilder bytes, VertexFormat format, boolean quads) {

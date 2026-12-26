@@ -28,7 +28,9 @@ public final class DynamicLights {
     private static final float REACH = 7.5f;
     private static final int MAX_D2 = 56;
     private static final int TRACKED = 48;
-    private static final double RANGE_SQ = 48.0 * 48.0;
+    private static final double RANGE_SQ = 56.0 * 56.0;
+    // blocks from the camera over which a light grows weaker, down to nothing
+    private static final float FAINT = 40.0f, GONE = 56.0f;
     // seconds a light takes to come up and to go out
     private static final float RISE = 0.25f, FALL = 0.45f;
     private static final int[] EMPTY = new int[0];
@@ -41,6 +43,8 @@ public final class DynamicLights {
     private static final int[] level = new int[TRACKED];
     private static final float[] shown = new float[TRACKED];
     private static final boolean[] seen = new boolean[TRACKED];
+    // the level each source has in this frame, eased in and out and weaker far off
+    private static final float[] carried = new float[TRACKED];
     // what the frame takes, and how far each source lies from the camera, squared
     private static final float[] place = new float[MAX * 4];
     private static final double[] away = new double[TRACKED];
@@ -74,7 +78,8 @@ public final class DynamicLights {
         float strength = HoneyduskOptions.carriedStrength();
         if (HoneyduskOptions.dynamicLights()) {
             for (Entity entity : current.entitiesForRendering()) {
-                if (entity.distanceToSqr(player) > RANGE_SQ) continue;
+                double far = entity.distanceToSqr(player);
+                if (far > RANGE_SQ) continue;
                 int light = lightOf(entity);
                 if (light <= 0) continue;
                 light = Math.max(1, Math.round(light * strength));
@@ -90,14 +95,16 @@ public final class DynamicLights {
                     slot = tracked++;
                     who[slot] = entity;
                     shown[slot] = 0.0f;
+                    carried[slot] = 0.0f;
                 }
                 level[slot] = light;
                 seen[slot] = true;
-                if (count < TRACKED) {
+                light = Math.round(Math.min(15, light) * near(far));
+                if (light > 0 && count < TRACKED) {
                     gathered[count * 4] = Mth.floor(entity.getX());
                     gathered[count * 4 + 1] = Mth.floor(entity.getY() + entity.getBbHeight() * 0.6);
                     gathered[count * 4 + 2] = Mth.floor(entity.getZ());
-                    gathered[count * 4 + 3] = Math.min(15, light);
+                    gathered[count * 4 + 3] = light;
                     count++;
                 }
             }
@@ -118,6 +125,12 @@ public final class DynamicLights {
 
     private static int stackLight(ItemStack stack) { return stack.isEmpty() ? 0 : HeldLight.of(stack.getItem()); }
 
+    // how much of a light is left at this squared distance from the camera
+    private static float near(double far) {
+        float part = Math.clamp((GONE - (float) Math.sqrt(far)) / (GONE - FAINT), 0.0f, 1.0f);
+        return part * part * (3.0f - 2.0f * part);
+    }
+
     // the land's lights for this frame, each from the camera, with its level eased in and out
     public static void write(Std140Builder block, Vec3 camera) {
         long now = honeydusk.Clock.nanos();
@@ -132,13 +145,17 @@ public final class DynamicLights {
                 who[slot] = who[last];
                 level[slot] = level[last];
                 shown[slot] = shown[last];
+                carried[slot] = carried[last];
                 seen[slot] = seen[last];
                 who[last] = null;
                 slot--;
             }
         }
         java.util.Arrays.fill(place, 0.0f);
-        for (int slot = 0; slot < tracked && camera != null; slot++) away[slot] = who[slot] == null ? Double.MAX_VALUE : who[slot].position().distanceToSqr(camera);
+        for (int slot = 0; slot < tracked && camera != null; slot++) {
+            away[slot] = who[slot] == null ? Double.MAX_VALUE : who[slot].getPosition(partial).distanceToSqr(camera);
+            carried[slot] = who[slot] == null ? 0.0f : level[slot] * shown[slot] * shown[slot] * (3.0f - 2.0f * shown[slot]) * near(away[slot]);
+        }
         int count = 0;
         float reach = 0.0f;
         for (; count < MAX && camera != null; count++) {
@@ -154,12 +171,11 @@ public final class DynamicLights {
             away[best] = Double.MAX_VALUE;
             var entity = who[best];
             var at = entity.getPosition(partial);
-            float eased = shown[best] * shown[best] * (3.0f - 2.0f * shown[best]);
             place[count * 4] = (float) (at.x - camera.x);
             place[count * 4 + 1] = (float) (at.y + entity.getBbHeight() * 0.6 - camera.y);
             place[count * 4 + 2] = (float) (at.z - camera.z);
-            place[count * 4 + 3] = level[best] * eased;
-            reach = Math.max(reach, Vector3f.length(place[count * 4], place[count * 4 + 1], place[count * 4 + 2]) + level[best] * eased);
+            place[count * 4 + 3] = carried[best];
+            reach = Math.max(reach, Vector3f.length(place[count * 4], place[count * 4 + 1], place[count * 4 + 2]) + carried[best]);
         }
         float[] air = Atmosphere.airlight();
         block.putVec4(air[0], air[1], air[2], air[3]);
@@ -187,8 +203,7 @@ public final class DynamicLights {
             if (source == null) continue;
             double far = Math.sqrt(Mth.lengthSquared(x - Mth.lerp(partial, source.xo, source.getX()),
                     y - (Mth.lerp(partial, source.yo, source.getY()) + source.getBbHeight() * 0.6), z - Mth.lerp(partial, source.zo, source.getZ())));
-            float eased = shown[slot] * shown[slot] * (3.0f - 2.0f * shown[slot]);
-            light = Math.max(light, (float) (level[slot] * eased - far));
+            light = Math.max(light, (float) (carried[slot] - far));
         }
         int raised = Math.min(15, Math.round(light));
         return raised <= stored ? coords : LightCoordsUtil.pack(raised, LightCoordsUtil.sky(coords));

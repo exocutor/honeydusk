@@ -1,6 +1,7 @@
 package honeydusk.mixin;
 
 import honeydusk.HoneyduskOptions;
+import honeydusk.burden.Ledger;
 import honeydusk.render.FrameDelay;
 import honeydusk.render.FramePace;
 import net.minecraft.client.FramerateLimiter;
@@ -30,7 +31,9 @@ abstract class FramePaceMixin {
 
     @Redirect(method = "renderFrame", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/FramerateLimiter;limitDisplayFPS(I)V"))
     private void honeydusk$limit(int rate) {
+        if (Ledger.on) Ledger.limited(rate);
         if (HoneyduskOptions.evenFrames()) FramePace.limit(rate);
         else FramerateLimiter.limitDisplayFPS(rate);
+        if (Ledger.on) Ledger.turn(Ledger.REST);
     }
 }

@@ -80,8 +80,7 @@ public final class PosedText {
 
     static boolean same(long from, long at, VertexFormat format) {
         boolean colorFirst = format == DefaultVertexFormat.POSITION_COLOR_TEX_LIGHTMAP;
-        return MemoryUtil.memGetInt(at + (colorFirst ? 12L : 24L)) == MemoryUtil.memGetInt(from + 12L) && MemoryUtil.memGetLong(at + (colorFirst ? 16L : 12L)) == MemoryUtil.memGetLong(from + 16L)
-                && MemoryUtil.memGetInt(at + (colorFirst ? 24L : 20L)) == MemoryUtil.memGetInt(from + 28L);
+        return MemoryUtil.memGetInt(at + (colorFirst ? 12L : 24L)) == MemoryUtil.memGetInt(from + 12L) && MemoryUtil.memGetLong(at + (colorFirst ? 16L : 12L)) == MemoryUtil.memGetLong(from + 16L);
     }
 
     // from the way a pose is taken down into the order the text's format has

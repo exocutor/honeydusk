@@ -3,6 +3,7 @@ package honeydusk.render;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.commands.GpuFence;
 import honeydusk.HoneyduskOptions;
+import honeydusk.burden.Ledger;
 import net.minecraft.client.Minecraft;
 
 // when a frame begins: at even steps, and never long before the graphics card can take it
@@ -33,7 +34,9 @@ public final class FramePace {
 
     // called before the game reads keys and mouse
     public static void beforeInput() {
+        if (Ledger.on) Ledger.turn(Ledger.LIMIT);
         if (HoneyduskOptions.quickResponse() && Minecraft.getInstance().options.enableVsync().get()) belowScreen();
+        if (Ledger.on) Ledger.turn(Ledger.WAIT);
         long tick = nextTick();
         if (HoneyduskOptions.quickResponse() && last != null && !last.awaitCompletion(0L)) {
             long due = due(0), left;
@@ -49,6 +52,7 @@ public final class FramePace {
                 }
             }
         }
+        if (Ledger.on) Ledger.turn(Ledger.REST);
         begun = System.nanoTime();
         kind = tick <= begun ? 1 : 0;
         screen = screenSince = 0L;
@@ -71,11 +75,15 @@ public final class FramePace {
         until(begun + (long) (1.0e9 / rate * (crowded > 0 ? 1.04 : 1.003)));
     }
 
-    public static void screenAsked() { screenSince = System.nanoTime(); }
+    public static void screenAsked() {
+        if (Ledger.on) Ledger.turn(Ledger.WAIT);
+        screenSince = System.nanoTime();
+    }
 
     public static void screenReady() {
         if (screenSince != 0L) screen += System.nanoTime() - screenSince;
         screenSince = 0L;
+        if (Ledger.on) Ledger.turn(Ledger.REST);
     }
 
     public static void beforeSubmit() {
@@ -85,17 +93,20 @@ public final class FramePace {
         before = last;
         waits = before != null && !before.awaitCompletion(0L);
         last = HoneyduskOptions.quickResponse() ? RenderSystem.getDevice().createCommandEncoder().createFence() : null;
+        if (Ledger.on) Ledger.turn(Ledger.WAIT);
     }
 
     // goes on once the frame before is drawn, so that one at most waits in line
     public static void afterSubmit() {
         screenReady();
         if (last == null) return;
+        if (Ledger.on) Ledger.turn(Ledger.WAIT);
         if (waits) before.awaitCompletion(1_000_000_000L);
         long now = System.nanoTime();
         if (waits) CARD.take(now - drawing);
         else CARD.most(handed - drawing);
         drawing = waits ? now : handed;
+        if (Ledger.on) Ledger.turn(Ledger.REST);
     }
 
     // keeps the frames at even steps, at so many a second

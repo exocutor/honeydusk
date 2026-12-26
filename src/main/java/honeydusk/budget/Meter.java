@@ -23,7 +23,7 @@ public final class Meter {
     private static final long SECOND = 1_000_000_000L;
     private static final int WARM = 45, ROUNDS = 5;
     // how small the world is drawn to see what that saves
-    static final float TRIAL_SHARE = 0.7f;
+    static final float TRIAL_SHARE = 0.5f;
 
     private static long least() { return Long.getLong("honeydusk.measure-seconds", 15L) * SECOND; }
 

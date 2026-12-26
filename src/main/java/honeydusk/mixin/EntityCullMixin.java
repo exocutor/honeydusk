@@ -12,6 +12,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import honeydusk.render.OutOfSight;
 import honeydusk.render.SeenSections;
 import honeydusk.render.TerrainBatches;
 
@@ -28,7 +29,7 @@ abstract class EntityCullMixin {
             target = "Lnet/minecraft/client/renderer/entity/EntityRenderDispatcher;shouldRender(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/client/renderer/culling/Frustum;DDDF)Z"))
     private boolean honeydusk$inSight(EntityRenderDispatcher dispatcher, Entity entity, Frustum frustum, double x, double y, double z, float partialTicks) {
         // the few section lookups come first, so a creature hidden in the ground skips the frustum and its culling box
-        return !SeenSections.hides(entity) && dispatcher.shouldRender(entity, frustum, x, y, z, partialTicks);
+        return !SeenSections.hides(entity) && dispatcher.shouldRender(entity, frustum, x, y, z, partialTicks) && !OutOfSight.hides(entity);
     }
 
     @Redirect(require = 1, method = "extractVisibleBlockEntities*", at = @At(value = "INVOKE",

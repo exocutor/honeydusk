@@ -1,23 +1,30 @@
 package honeydusk.render;
 
 import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.QuadInstance;
 import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import com.mojang.renderpearl.api.commands.RenderPass;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import it.unimi.dsi.fastutil.ints.Int2ObjectAVLTreeMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
-import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.stream.Stream;
 import honeydusk.HoneyduskOptions;
+import honeydusk.burden.CardClock;
+import honeydusk.burden.Ledger;
+import honeydusk.burden.Shares;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.model.Model;
 import net.minecraft.client.renderer.StagedVertexBuffer;
 import net.minecraft.client.renderer.SubmitNodeCollection;
 import net.minecraft.client.renderer.SubmitNodeStorage;
 import net.minecraft.client.renderer.block.dispatch.BlockStateModelPart;
+import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.client.renderer.feature.BlockModelFeatureRenderer;
 import net.minecraft.client.renderer.feature.ItemFeatureRenderer;
 import net.minecraft.client.renderer.feature.ModelFeatureRenderer;
@@ -33,6 +40,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.util.ARGB;
+import net.minecraft.util.Mth;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
@@ -69,68 +77,27 @@ public final class EntityPace {
     private static final float SAME = 1.0f / 1024.0f;
     // the bytes of one vertex of written text: place, colour, texture place, light in one order or the other
     private static final int TEXT_BYTES = 28;
+    // about what a corner takes, to weigh poses against corners
+    private static final double CORNER_BYTES = 32.0;
     private static final Direction[] SIDES = Direction.values();
 
     private static final class Pool {
         final RenderType type;
         final boolean text;
         final int bytes;
-        // the vertices as the buffer holds them, and how many there is room for
-        long memory;
-        int room;
-        // where the vertices in use end
-        int end;
-        // how many stretches are in use
-        int held;
-        GpuBuffer buffer;
-        int bufferRoom;
-        // stretches of vertices changed since the buffer was written: first and end of each
-        final IntArrayList changed = new IntArrayList();
-        // stretches let go, by the room they have
-        final Int2ObjectOpenHashMap<IntArrayList> spare = new Int2ObjectOpenHashMap<>();
+        final Stretches vertices;
+        // written anew in every frame from the camera's own place, the very numbers the game would hand over
+        final boolean fresh;
         PreparedRenderType prepared;
+        // whose corners it holds, asked for only while the card's time is looked into
+        Shares shares;
 
-        Pool(RenderType type) {
+        Pool(RenderType type, boolean fresh) {
             this.type = type;
+            this.fresh = fresh;
             bytes = type.format().getVertexSize();
             text = bytes == TEXT_BYTES;
-        }
-
-        void changed(int from, int to) {
-            int last = changed.size() - 1;
-            if (last > 0 && changed.getInt(last) == from) changed.set(last, to);
-            else {
-                changed.add(from);
-                changed.add(to);
-            }
-        }
-
-        int take(int vertices) {
-            held++;
-            IntArrayList fitting = spare.get(vertices);
-            if (fitting != null && !fitting.isEmpty()) return fitting.removeInt(fitting.size() - 1);
-            int first = end;
-            end += vertices;
-            if (end > room) {
-                int wider = Math.max(end, Math.max(4096, room + room / 2));
-                memory = MemoryUtil.nmemRealloc(memory, (long) wider * bytes);
-                MemoryUtil.memSet(memory + (long) room * bytes, 0, (long) (wider - room) * bytes);
-                room = wider;
-            }
-            return first;
-        }
-
-        void empty(int first, int vertices) {
-            if (vertices <= 0) return;
-            MemoryUtil.memSet(memory + (long) first * bytes, 0, (long) vertices * bytes);
-            changed(first, first + vertices);
-        }
-
-        void close() {
-            if (memory != 0L) MemoryUtil.nmemFree(memory);
-            if (buffer != null) buffer.close();
-            memory = 0L;
-            buffer = null;
+            vertices = new Stretches("Honeydusk posed things", bytes, GpuBuffer.USAGE_VERTEX, 4096, Integer.MAX_VALUE / bytes);
         }
     }
 
@@ -142,13 +109,8 @@ public final class EntityPace {
 
         void release() {
             if (first < 0) return;
-            pool.empty(first, used);
-            if (--pool.held == 0) {
-                pool.end = 0;
-                pool.spare.clear();
-            } else {
-                pool.spare.computeIfAbsent(room, size -> new IntArrayList()).add(first);
-            }
+            pool.vertices.empty(first, used);
+            pool.vertices.give(first, room);
             first = -1;
             used = 0;
         }
@@ -171,6 +133,8 @@ public final class EntityPace {
     }
 
     private static final class Kept {
+        // the creature or the block itself
+        Object body;
         // its shadow, and text the game draws in a phase of its own, handed to the frame again while the pose is kept
         final ArrayList<FeatureRenderPhase<?>> phases = new ArrayList<>();
         final ArrayList<SubmitNode> nodes = new ArrayList<>();
@@ -179,6 +143,13 @@ public final class EntityPace {
         // the stretches the pose is written into, and how many of them the pose has filled
         final ArrayList<Slot> slots = new ArrayList<>();
         int filled;
+        // the models of it the card poses, and how many of them this pose has
+        final ArrayList<Herds.Being> beings = new ArrayList<>();
+        int seated;
+        // where the camera was as the pose was taken down, and at the one before
+        double eyeX, eyeY, eyeZ, eyeBeforeX, eyeBeforeY, eyeBeforeZ;
+        // where the creature itself was, and how far it has gone since
+        double x, y, z, wentX, wentY, wentZ;
         long posedAt;
         // the creature's tick its glow was last asked at, and the answer
         int glowAt = -1;
@@ -187,8 +158,12 @@ public final class EntityPace {
         double camX, camY, camZ;
         // the last frame the thing went into
         int frame = -1;
-        // whether the thing is all models, items, blocks, written text and a shadow, so that it can be kept
+        // whether all of it the game draws among the solid things is models, items, blocks and written text, so that it can be drawn here
+        boolean whole;
+        // whether there is nothing else to it but a shadow, so that it can be kept
         boolean fit;
+        // whether a layer of it is one the card does not pose. Eyes and trims lie in the very sides of the body, all of them have to be placed by the same sums
+        boolean mixed;
         // what its look hangs on while it stands still, and whether this pose is only to see that it does
         AtRest.Look look;
         boolean checked;
@@ -196,8 +171,10 @@ public final class EntityPace {
         void release() {
             for (Slot slot : slots) slot.release();
             slots.clear();
+            for (Herds.Being being : beings) being.release();
+            beings.clear();
             checked = false;
-            filled = 0;
+            filled = seated = 0;
             nodes.clear();
             phases.clear();
         }
@@ -209,10 +186,20 @@ public final class EntityPace {
     private static final IdentityHashMap<Object, Kept> POSED = new IdentityHashMap<>();
     // the things that keep their poses in this frame, and those posed anew
     private static final ArrayList<Kept> AGAIN = new ArrayList<>(), ANEW = new ArrayList<>();
+    // those of the first that are drawn in the frame being readied
+    private static final ArrayList<Kept> STANDING = new ArrayList<>();
+    // the stretches of one pool in the order they lie
+    private static final ArrayList<Slot> LYING = new ArrayList<>();
+    // all of them by how far off they stand, in rings of this many blocks
+    private static final double RING = 2.0;
+    private static final List<ArrayList<Kept>> RINGS = Stream.generate(() -> new ArrayList<Kept>()).limit(64).toList();
     // the pools, by the order their materials are drawn in
-    private static final Int2ObjectAVLTreeMap<IdentityHashMap<RenderType, Pool>> POOLS = new Int2ObjectAVLTreeMap<>();
-    // the order of each phase that draws solid things
+    private static final Int2ObjectAVLTreeMap<IdentityHashMap<Object, Pool>> POOLS = new Int2ObjectAVLTreeMap<>();
+    // the order of each phase that draws solid things, and the phases that draw after them
     private static final IdentityHashMap<FeatureRenderPhase<?>, Integer> SOLID = new IdentityHashMap<>();
+    private static final IdentityHashMap<FeatureRenderPhase<?>, Integer> LATER = new IdentityHashMap<>();
+    // what is drawn after all orders of the solid things has its own order counted from here
+    private static final int AFTER = 1 << 24;
     private static final PoseSink SINK = new PoseSink();
     private static final QuadInstance QUAD = new QuadInstance();
     private static SubmitNodeStorage storage;
@@ -222,6 +209,9 @@ public final class EntityPace {
     private static int frame, trial, goal, held;
     private static long now = System.nanoTime(), frameNanos = 16_000_000L, steadyNanos = 16_000_000L, restUntil = now, rest = FIRST_REST;
     private static double camX, camY, camZ, baseX, baseY, baseZ;
+    // how far the frame is between two ticks, or below zero while the ticks stand still
+    private static float between;
+    private static int betweenFrame = -1;
 
     private EntityPace() {}
 
@@ -232,7 +222,23 @@ public final class EntityPace {
         Kept kept = CREATURES.get(entity.getId());
         if (kept == null || !kept.fit || kept.frame != frame || !paced(entity, kept)) return false;
         if (kept.look != null) return rests(kept, entity.getId());
-        return apart >= CLOSE * CLOSE && keeps(kept, apart, entity.getId());
+        if (apart < CLOSE * CLOSE || !keeps(kept, apart, entity.getId())) return false;
+        // what is all posed by the card goes on along its way while its limbs wait
+        if (kept.filled == 0 && between() >= 0.0f) {
+            kept.wentX = Mth.lerp(between, entity.xOld, entity.getX()) - kept.x;
+            kept.wentY = Mth.lerp(between, entity.yOld, entity.getY()) - kept.y;
+            kept.wentZ = Mth.lerp(between, entity.zOld, entity.getZ()) - kept.z;
+        }
+        return true;
+    }
+
+    private static float between() {
+        if (betweenFrame != frame) {
+            betweenFrame = frame;
+            var game = Minecraft.getInstance();
+            between = game.level != null && game.level.tickRateManager().runsNormally() ? game.getDeltaTracker().getGameTimeDeltaPartialTick(true) : -1.0f;
+        }
+        return between;
     }
 
     public static boolean keeps(BlockEntity block, Object breaking, boolean near) {
@@ -269,8 +275,6 @@ public final class EntityPace {
         return true;
     }
 
-    private static boolean paced(Entity entity) { return paced(entity, null); }
-
     private static boolean paced(Entity entity, Kept kept) {
         if (entity instanceof LivingEntity living) {
             if (entity instanceof Player || living.hurtTime > 0 || living.deathTime > 0) return false;
@@ -278,7 +282,6 @@ public final class EntityPace {
             return false;
         }
         if (entity == Minecraft.getInstance().getCameraEntity()) return false;
-        if (kept == null) return !entity.isCurrentlyGlowing();
         // whether it glows is asked once a tick, the answer is not cheap
         if (kept.glowAt != entity.tickCount) {
             kept.glowAt = entity.tickCount;
@@ -287,11 +290,16 @@ public final class EntityPace {
         return !kept.glowing;
     }
 
-    public static void posed(Entity entity, Object state) {
-        if (!HoneyduskOptions.creaturePace() || thick || !paced(entity)) return;
+    public static void posed(Entity entity, EntityRenderState state) {
+        if (!HoneyduskOptions.creaturePace() || thick) return;
         Kept kept = CREATURES.get(entity.getId());
         if (kept == null) CREATURES.put(entity.getId(), kept = new Kept());
-        if (kept.look == null && entity instanceof ItemFrame frame) kept.look = AtRest.of(frame, state);
+        kept.body = entity;
+        kept.x = state.x;
+        kept.y = state.y;
+        kept.z = state.z;
+        // the light may have eased on since the last tick, a look taken at a check holds what the pose is lit by
+        if ((kept.look == null || kept.checked) && entity instanceof ItemFrame frame) kept.look = AtRest.of(frame, state);
         POSED.put(state, kept);
     }
 
@@ -300,7 +308,11 @@ public final class EntityPace {
         long at = block.getBlockPos().asLong();
         Kept kept = BLOCKS.get(at);
         if (kept == null) BLOCKS.put(at, kept = new Kept());
-        if (kept.look == null) kept.look = AtRest.of(block);
+        kept.body = block;
+        if (kept.look == null || kept.checked) kept.look = AtRest.of(block);
+        kept.x = block.getBlockPos().getX() + 0.5;
+        kept.y = block.getBlockPos().getY() + 0.5;
+        kept.z = block.getBlockPos().getZ() + 0.5;
         POSED.put(state, kept);
     }
 
@@ -335,10 +347,9 @@ public final class EntityPace {
         float dx = (float) (baseX - x), dy = (float) (baseY - y), dz = (float) (baseZ - z);
         for (var pools : POOLS.values()) {
             for (Pool pool : pools.values()) {
-                if (pool.end == 0) continue;
-                shift(pool.memory, pool.end, pool.bytes, dx, dy, dz);
-                pool.changed.clear();
-                pool.changed(0, pool.end);
+                if (pool.vertices.end == 0 || pool.fresh) continue;
+                shift(pool.vertices.memory, pool.vertices.end, pool.bytes, dx, dy, dz);
+                pool.vertices.changedAll();
             }
         }
         baseX = x;
@@ -361,13 +372,21 @@ public final class EntityPace {
         kept.nodes.clear();
         kept.phases.clear();
         kept.parts.clear();
-        kept.filled = 0;
+        kept.filled = kept.seated = 0;
+        kept.eyeBeforeX = kept.eyeX;
+        kept.eyeBeforeY = kept.eyeY;
+        kept.eyeBeforeZ = kept.eyeZ;
+        kept.eyeX = camX;
+        kept.eyeY = camY;
+        kept.eyeZ = camZ;
+        kept.wentX = kept.wentY = kept.wentZ = 0.0;
         kept.posedAt = now;
         kept.camX = camX;
         kept.camY = camY;
         kept.camZ = camZ;
         kept.frame = frame + 1;
-        kept.fit = true;
+        kept.fit = kept.whole = true;
+        kept.mixed = false;
         taking = kept;
     }
 
@@ -375,8 +394,9 @@ public final class EntityPace {
         Kept kept = taking;
         if (kept == null) return;
         taking = null;
-        if (kept.parts.isEmpty()) kept.fit = false;
-        if (kept.fit) {
+        if (kept.parts.isEmpty()) kept.fit = kept.whole = false;
+        if (kept.whole) {
+            if (kept.mixed) blendedToGame(kept);
             ANEW.add(kept);
         } else {
             // the game draws the thing itself
@@ -387,9 +407,17 @@ public final class EntityPace {
         kept.parts.clear();
     }
 
+    private static void blendedToGame(Kept kept) {
+        for (SubmitNode node : kept.parts) {
+            if (((Paced) node).honeydusk$share().order < AFTER / 2) continue;
+            ((Paced) node).honeydusk$share(null);
+            kept.fit = false;
+        }
+    }
+
     public static void note(FeatureRenderPhase<?> phase, SubmitNode node) {
         Kept kept = taking;
-        if (kept == null || !kept.fit) return;
+        if (kept == null || !kept.whole) return;
         boolean text = node instanceof TextFeatureRenderer.Submit submit && PosedText.plain(submit);
         if (node instanceof ShadowFeatureRenderer.Submit shadow && shadow.pose() instanceof Matrix4f || text && order(phase) == Integer.MIN_VALUE) {
             kept.phases.add(phase);
@@ -401,13 +429,28 @@ public final class EntityPace {
                 || node instanceof BlockModelFeatureRenderer.Submit block && block.sheetedDecalPose() == null && pooled(block.renderType())
                 || text) {
             int order = order(phase);
+            if (order == Integer.MIN_VALUE && whole(node)) order = LATER.getOrDefault(phase, Integer.MIN_VALUE);
             if (order != Integer.MIN_VALUE) {
+                if (!carded(node)) kept.mixed = true;
                 kept.parts.add(node);
                 ((Paced) node).honeydusk$share(new Share(kept, order));
                 return;
             }
         }
         kept.fit = false;
+        if (node instanceof ModelFeatureRenderer.Submit<?> submit && !submit.renderType().isOutline()) kept.mixed = true;
+        // what the game draws later on comes after the solid parts either way
+        if (order(phase) != Integer.MIN_VALUE || !LATER.containsKey(phase)) kept.whole = false;
+    }
+
+    private static boolean carded(SubmitNode node) {
+        return !(node instanceof ModelFeatureRenderer.Submit<?> submit) || submit.uvMapping() == null && Herds.takes(submit.renderType());
+    }
+
+    // whether the game blends the model although it hides all behind it
+    private static boolean whole(SubmitNode node) {
+        return node instanceof ModelFeatureRenderer.Submit<?> submit && submit.uvMapping() == null && ARGB.alpha(submit.tintedColor()) == 255 && Herds.able()
+                && WholeTextures.of(submit.renderType(), now);
     }
 
     private static boolean pooled(RenderType type) {
@@ -424,7 +467,14 @@ public final class EntityPace {
         if (order == null && !ordersRead) {
             ordersRead = true;
             SOLID.clear();
-            for (var entry : storage.getSubmitsPerOrder().int2ObjectEntrySet()) SOLID.put(((SubmitNodeCollection) entry.getValue()).solid, entry.getIntKey());
+            LATER.clear();
+            for (var entry : storage.getSubmitsPerOrder().int2ObjectEntrySet()) {
+                var phases = (SubmitNodeCollection) entry.getValue();
+                SOLID.put(phases.solid, entry.getIntKey());
+                for (var later : phases.allPhases()) if (later != phases.solid) LATER.put(later, Integer.MIN_VALUE);
+                // with the game's finer blending all that is half seen shares one phase and is weighed together
+                if ((Object) phases.translucentModels != phases.shadows) LATER.put(phases.translucentModels, AFTER + entry.getIntKey());
+            }
             order = SOLID.get(phase);
         }
         return order == null ? Integer.MIN_VALUE : order;
@@ -434,8 +484,10 @@ public final class EntityPace {
     public static void again() {
         if (storage == null) return;
         FrameStats.posesKept = AGAIN.size();
+        boolean followed = Ledger.fine;
         for (int at = 0, count = AGAIN.size(); at < count; at++) {
             Kept kept = AGAIN.get(at);
+            if (followed) Ledger.goOver(kept.body);
             float dx = (float) (kept.camX - camX), dy = (float) (kept.camY - camY), dz = (float) (kept.camZ - camZ);
             kept.camX = camX;
             kept.camY = camY;
@@ -447,6 +499,9 @@ public final class EntityPace {
                 ((FeatureRenderPhase) kept.phases.get(n)).submit(node);
             }
         }
+        if (followed) Ledger.turn(Ledger.SHARED);
+        STANDING.clear();
+        STANDING.addAll(AGAIN);
         AGAIN.clear();
         POSED.clear();
         frame++;
@@ -494,13 +549,32 @@ public final class EntityPace {
         while (each.hasNext()) {
             Kept kept = each.next();
             if (kept.frame == frame) continue;
-            if (!kept.slots.isEmpty()) kept.release();
+            if (!kept.slots.isEmpty() || !kept.beings.isEmpty()) kept.release();
             if (frame - kept.frame > FORGET) each.remove();
         }
     }
 
     // a part went to the game after all, so the thing is posed in every frame
     static void unfit(Share share) { share.kept.fit = false; }
+
+    // whether the card poses this model
+    public static boolean herd(Share share, RenderType type, Model<?> model, PoseStack poses, int light, int overlay, int color) {
+        Kept kept = share.kept;
+        var herd = kept.mixed ? null : Herds.of(share.order, type, model.root());
+        if (herd == null) return false;
+        if (kept.seated == kept.beings.size()) kept.beings.add(new Herds.Being());
+        var being = kept.beings.get(kept.seated);
+        boolean checked = kept.checked && kept.look != null;
+        float[] before = checked ? Herds.kept(being) : null;
+        if (!Herds.pose(being, herd, model, poses, light, overlay, color)) return false;
+        kept.seated++;
+        POOLS.computeIfAbsent(share.order, key -> new IdentityHashMap<>());
+        if (checked && !Herds.same(being, before, (float) (kept.eyeBeforeX - camX), (float) (kept.eyeBeforeY - camY), (float) (kept.eyeBeforeZ - camZ))) {
+            AtRest.restless(kept.look);
+            kept.look = null;
+        }
+        return true;
+    }
 
     public static Share share(Object node) { return ((Paced) node).honeydusk$share(); }
 
@@ -552,7 +626,10 @@ public final class EntityPace {
 
     public static void put(Share share, RenderType type, PoseSink sink) {
         Kept kept = share.kept;
-        Pool pool = POOLS.computeIfAbsent(share.order, key -> new IdentityHashMap<>()).computeIfAbsent(type, Pool::new);
+        var pools = POOLS.computeIfAbsent(share.order, key -> new IdentityHashMap<>());
+        Pool pool = pools.computeIfAbsent(type, key -> new Pool(type, false));
+        // a layer the game draws may lie in the very sides of this one, eyes and glints do
+        if (!kept.fit) pool = pools.computeIfAbsent(pool, key -> new Pool(type, true));
         Slot slot;
         if (kept.filled < kept.slots.size()) {
             slot = kept.slots.get(kept.filled);
@@ -570,11 +647,11 @@ public final class EntityPace {
         if (slot.first < 0 || vertices > slot.room) {
             slot.release();
             if (vertices == 0) return;
-            slot.first = pool.take(vertices);
+            slot.first = pool.vertices.take(vertices);
             slot.room = vertices;
         }
-        long to = pool.memory + (long) slot.first * pool.bytes;
-        float dx = (float) (camX - baseX), dy = (float) (camY - baseY), dz = (float) (camZ - baseZ);
+        long to = pool.vertices.at(slot.first);
+        float dx = pool.fresh ? 0.0f : (float) (camX - baseX), dy = pool.fresh ? 0.0f : (float) (camY - baseY), dz = pool.fresh ? 0.0f : (float) (camZ - baseZ);
         if (kept.checked && kept.look != null && !same(sink.address(), to, vertices, slot.used, pool, dx, dy, dz)) {
             AtRest.restless(kept.look);
             kept.look = null;
@@ -589,17 +666,18 @@ public final class EntityPace {
             MemoryUtil.memPutLong(at + 28L, MemoryUtil.memGetLong(from + 28L));
         }
         if (vertices < slot.used) MemoryUtil.memSet(to + (long) vertices * pool.bytes, 0, (long) (slot.used - vertices) * pool.bytes);
-        pool.changed(slot.first, slot.first + Math.max(vertices, slot.used));
+        pool.vertices.changed(slot.first, slot.first + Math.max(vertices, slot.used));
         slot.used = vertices;
     }
 
+    // whether a pose came out as it was, in whatever light
     private static boolean same(long from, long at, int vertices, int before, Pool pool, float dx, float dy, float dz) {
         if (vertices != before) return false;
         for (int vertex = 0; vertex < vertices; vertex++, from += BYTES, at += pool.bytes) {
             if (Math.abs(MemoryUtil.memGetFloat(from) + dx - MemoryUtil.memGetFloat(at)) > SAME || Math.abs(MemoryUtil.memGetFloat(from + 4L) + dy - MemoryUtil.memGetFloat(at + 4L)) > SAME
                     || Math.abs(MemoryUtil.memGetFloat(from + 8L) + dz - MemoryUtil.memGetFloat(at + 8L)) > SAME) return false;
             if (pool.text ? !PosedText.same(from, at, pool.type.format()) : (MemoryUtil.memGetLong(from + 12L) != MemoryUtil.memGetLong(at + 12L) || MemoryUtil.memGetLong(from + 20L) != MemoryUtil.memGetLong(at + 20L)
-                    || MemoryUtil.memGetLong(from + 28L) != MemoryUtil.memGetLong(at + 28L))) return false;
+                    || MemoryUtil.memGetInt(from + 32L) != MemoryUtil.memGetInt(at + 32L))) return false;
         }
         return true;
     }
@@ -607,83 +685,152 @@ public final class EntityPace {
     public static void ready() {
         if (!pending) return;
         pending = false;
-        drawable = false;
+        Herds.start();
+        Shares sent = Ledger.fine ? follow() : null;
+        for (Kept kept : STANDING) ring(kept);
+        STANDING.clear();
         // a thing posed anew with fewer parts than before gives the stretches it no longer fills back
         for (Kept kept : ANEW) {
             kept.checked = false;
             while (kept.slots.size() > kept.filled) kept.slots.remove(kept.slots.size() - 1).release();
+            while (kept.beings.size() > kept.seated) kept.beings.remove(kept.beings.size() - 1).release();
+            ring(kept);
+        }
+        // the nearest go first, so that the card leaves out what stands behind them
+        for (var ring : RINGS) {
+            for (Kept kept : ring) stand(kept);
+            ring.clear();
         }
         FrameStats.posesMade = ANEW.size();
         ANEW.clear();
+        Object before = CardClock.turn(sent == null ? Ledger.THINGS : sent);
         var encoder = RenderSystem.getDevice().createCommandEncoder();
+        drawable = Herds.send(encoder);
         var modelView = RenderSystem.getModelViewStack();
         for (var byType : POOLS.values()) {
             for (Pool pool : byType.values()) {
                 pool.prepared = null;
-                if (pool.end == 0) continue;
-                if (pool.buffer == null || pool.bufferRoom < pool.room) {
-                    if (pool.buffer != null) pool.buffer.close();
-                    pool.buffer = RenderSystem.getDevice().createBuffer(() -> "Honeydusk posed things", GpuBuffer.USAGE_VERTEX | GpuBuffer.USAGE_COPY_DST, (long) pool.room * pool.bytes);
-                    pool.bufferRoom = pool.room;
-                    pool.changed.clear();
-                    pool.changed(0, pool.end);
-                }
-                // where most of a pool has changed, one wide write costs less than many small ones
-                if (pool.changed.size() > 2) {
-                    int from = pool.end, to = 0, sum = 0;
-                    for (int at = 0; at < pool.changed.size(); at += 2) {
-                        from = Math.min(from, pool.changed.getInt(at));
-                        to = Math.max(to, pool.changed.getInt(at + 1));
-                        sum += pool.changed.getInt(at + 1) - pool.changed.getInt(at);
-                    }
-                    if (sum * 2 > to - from) {
-                        pool.changed.clear();
-                        pool.changed.add(from);
-                        pool.changed.add(to);
-                    }
-                }
-                for (int at = 0; at < pool.changed.size(); at += 2) {
-                    int from = pool.changed.getInt(at), to = pool.changed.getInt(at + 1);
-                    encoder.writeToBuffer(pool.buffer.slice((long) from * pool.bytes, (long) (to - from) * pool.bytes),
-                            MemoryUtil.memByteBuffer(pool.memory + (long) from * pool.bytes, (to - from) * pool.bytes));
-                }
-                pool.changed.clear();
-                RenderSystem.getSequentialBuffer(PrimitiveTopology.QUADS).getBuffer(pool.end / 4 * 6);
+                if (pool.vertices.end == 0) continue;
+                if (pool.vertices.loose()) tighten(pool);
+                pool.vertices.send(encoder);
+                RenderSystem.getSequentialBuffer(PrimitiveTopology.QUADS).getBuffer(pool.vertices.end / 4 * 6);
                 modelView.pushMatrix();
-                modelView.translate((float) (baseX - camX), (float) (baseY - camY), (float) (baseZ - camZ));
+                if (!pool.fresh) modelView.translate((float) (baseX - camX), (float) (baseY - camY), (float) (baseZ - camZ));
                 pool.prepared = pool.type.prepare();
                 modelView.popMatrix();
                 drawable = true;
             }
+        }
+        CardClock.turn(before);
+    }
+
+    // the card goes through a pool up to its end, so what a crowd has left behind is closed up once it has gone
+    private static void tighten(Pool pool) {
+        lying(pool, CREATURES.values());
+        lying(pool, BLOCKS.values());
+        LYING.sort(Comparator.comparingInt(slot -> slot.first));
+        int to = 0;
+        for (Slot slot : LYING) {
+            pool.vertices.move(slot.first, to, slot.room);
+            slot.first = to;
+            to += slot.room;
+        }
+        pool.vertices.tightened(to);
+        LYING.clear();
+    }
+
+    private static void lying(Pool pool, Iterable<Kept> all) {
+        for (Kept kept : all) for (Slot slot : kept.slots) if (slot.pool == pool && slot.first >= 0) LYING.add(slot);
+    }
+
+    // how many bytes of the frame's uploads belong to each thing
+    private static Shares sent() {
+        var sent = new Shares();
+        for (Kept kept : STANDING) sent(sent, kept, false);
+        for (Kept kept : ANEW) sent(sent, kept, true);
+        return sent;
+    }
+
+    private static void sent(Shares sent, Kept kept, boolean posed) {
+        double bytes = 0.0;
+        for (int at = 0; at < kept.seated; at++) bytes += kept.beings.get(at).sent(posed);
+        for (int at = 0; at < kept.filled && posed; at++) bytes += kept.slots.get(at).used * (double) kept.slots.get(at).pool.bytes;
+        sent.weigh(Ledger.of(kept.body), bytes);
+        Ledger.sends(kept.body, bytes / CORNER_BYTES);
+    }
+
+    // tells the ledger how many parts each thing has in the frame and what of it goes up, and the pools whose corners they draw
+    private static Shares follow() {
+        var before = Ledger.turn(Ledger.OWN);
+        boolean shares = CardClock.fine();
+        for (var byType : POOLS.values()) for (Pool pool : byType.values()) pool.shares = shares ? new Shares() : null;
+        for (Kept kept : STANDING) follow(kept, shares);
+        for (Kept kept : ANEW) follow(kept, shares);
+        var sent = sent();
+        Ledger.turn(before);
+        return sent;
+    }
+
+    private static void follow(Kept kept, boolean shares) {
+        Ledger.stands(kept.body, kept.filled + kept.seated);
+        if (!shares) return;
+        for (int at = 0; at < kept.filled; at++) {
+            Slot slot = kept.slots.get(at);
+            if (slot.first >= 0 && slot.used > 0 && slot.pool.shares != null) slot.pool.shares.add(Ledger.of(kept.body), slot.used);
+        }
+    }
+
+    private static void ring(Kept kept) {
+        if (kept.beings.isEmpty()) return;
+        double dx = kept.x + kept.wentX - camX, dy = kept.y + kept.wentY - camY, dz = kept.z + kept.wentZ - camZ;
+        RINGS.get(Math.min(RINGS.size() - 1, (int) (Math.sqrt(dx * dx + dy * dy + dz * dz) / RING))).add(kept);
+    }
+
+    private static void stand(Kept kept) {
+        float x = (float) (kept.eyeX - camX + kept.wentX), y = (float) (kept.eyeY - camY + kept.wentY), z = (float) (kept.eyeZ - camZ + kept.wentZ);
+        boolean shares = CardClock.fine();
+        for (int at = 0, count = kept.beings.size(); at < count; at++) {
+            Herds.place(kept.beings.get(at), x, y, z);
+            if (shares) Herds.share(kept.beings.get(at), Ledger.of(kept.body));
         }
     }
 
     public static void draw(RenderPass pass) {
         if (!drawable) return;
         drawable = false;
+        if (Ledger.on) Ledger.things(pass);
         var indices = RenderSystem.getSequentialBuffer(PrimitiveTopology.QUADS);
-        for (var byType : POOLS.values()) {
+        for (var layer : POOLS.int2ObjectEntrySet()) {
+            var byType = layer.getValue();
+            Herds.draw(pass, layer.getIntKey());
             // what is written stands on the boards, so it comes after them
             for (int turn = 0; turn < 2; turn++) {
                 for (Pool pool : byType.values()) {
                     if (pool.prepared == null || pool.text != (turn == 1)) continue;
-                    pool.prepared.drawFromBuffer(new StagedVertexBuffer.ExecuteInfo(pool.buffer, null, indices.type(), 0, 0, pool.end / 4 * 6, PrimitiveTopology.QUADS), pass);
+                    if (CardClock.fine() && pool.shares != null) CardClock.turn(pool.shares);
+                    pool.prepared.drawFromBuffer(new StagedVertexBuffer.ExecuteInfo(pool.vertices.buffer, null, indices.type(), 0, 0, pool.vertices.end / 4 * 6, PrimitiveTopology.QUADS), pass);
                     pool.prepared = null;
                 }
             }
         }
+        if (Ledger.on) Ledger.thingsDone(pass);
     }
 
     private static void clear() {
-        for (var byType : POOLS.values()) for (Pool pool : byType.values()) pool.close();
+        for (var byType : POOLS.values()) for (Pool pool : byType.values()) pool.vertices.close();
         POOLS.clear();
+        Herds.clear();
         AtRest.forget();
+        WholeTextures.forget();
         CREATURES.clear();
         BLOCKS.clear();
         AGAIN.clear();
         ANEW.clear();
+        STANDING.clear();
+        for (var ring : RINGS) ring.clear();
         POSED.clear();
         SOLID.clear();
+        LATER.clear();
         taking = null;
         pending = false;
         drawable = false;

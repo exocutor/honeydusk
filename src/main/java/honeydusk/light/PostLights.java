@@ -75,6 +75,7 @@ public final class PostLights {
         if (name.contains("pearlescent")) return PINK;
         if (name.contains("portal") || name.contains("gateway") || name.contains("amethyst") || name.contains("crying") || name.contains("respawn_anchor")
                 || name.contains("enchanting") || name.contains("dragon") || name.contains("end_crystal") || name.contains("shulker_bullet")) return VIOLET;
+        if (name.contains("redstone_lamp")) return FLAME;
         if (name.contains("redstone") || name.contains("repeater") || name.contains("comparator")) return RED;
         if (name.contains("glowstone") || name.contains("lamp") || name.contains("shroomlight") || name.contains("bulb") || name.contains("ochre")
                 || name.contains("brewing") || name.contains("blaze") || name.contains("spectral")) return GOLD;
@@ -144,7 +145,7 @@ public final class PostLights {
         float seconds = lastNanos == 0L ? 0.016f : Math.min(0.25f, (now - lastNanos) / 1.0e9f);
         lastNanos = now;
         float up = seconds / 0.4f, down = seconds / 0.7f;
-        hueStrength = 1.0f - 0.8f * sunlit;
+        hueStrength = (1.0f - 0.8f * sunlit) * HoneyduskOptions.lampStrength();
         carriedStrength = (1.0f - 0.7f * sunlit) * HoneyduskOptions.carriedStrength();
 
         long tick = world.getGameTime();

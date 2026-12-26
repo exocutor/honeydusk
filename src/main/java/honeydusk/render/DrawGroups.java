@@ -35,7 +35,20 @@ public final class DrawGroups {
     // whether the land was last gathered for a card that binds every section by itself
     private static boolean apart;
 
+    // the land made for this frame, until the game hands it on
+    private static ChunkSectionsToRender made;
+
     private DrawGroups() {}
+
+    public static void make(ChunkSectionsToRender land) { made = land; }
+
+    public static boolean made() { return made != null; }
+
+    public static ChunkSectionsToRender take() {
+        var land = made;
+        made = null;
+        return land;
+    }
 
     // the game can change the way it draws the land in play, and the groups kept from the other way are of another kind
     public static void way(boolean separate) {

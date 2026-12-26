@@ -19,6 +19,7 @@ abstract class EntityPaceModelMixin {
             model.renderToBuffer(poseStack, buffer, light, overlay, color);
             return;
         }
+        if (submit.uvMapping() == null && EntityPace.herd(share, submit.renderType(), model, poseStack, light, overlay, color)) return;
         var sink = EntityPace.sink();
         model.renderToBuffer(poseStack, submit.uvMapping() != null ? submit.uvMapping().wrap(sink) : sink, light, overlay, color);
         EntityPace.put(share, submit.renderType(), sink);
