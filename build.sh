@@ -46,7 +46,10 @@ if [ -n "$game" ]; then
     fi
     sed -i "s/^versionRange = .*/versionRange = \"$(cat "$adapt/neoforge-range")\"/" "$work/classes/META-INF/neoforge.mods.toml"
 fi
-classpath="$MINECRAFT_JAR:$(find "$MINECRAFT_LIBRARIES" "$FABRIC_LIBRARIES" "$NEOFORGE_LIBRARIES" -name '*.jar' | tr '\n' ':')"
+# MixinExtras lies inside the Fabric loader, NeoForge brings its own.
+mkdir -p "$work/tools"
+(cd "$work/tools" && "$JAVA_HOME/bin/jar" xf "$(find "$FABRIC_LIBRARIES" -name 'fabric-loader-*.jar' | sort | tail -1)" META-INF/jars)
+classpath="$MINECRAFT_JAR:$(find "$work/tools" -name 'mixinextras*.jar'):$(find "$MINECRAFT_LIBRARIES" "$FABRIC_LIBRARIES" "$NEOFORGE_LIBRARIES" -name '*.jar' | tr '\n' ':')"
 "$JAVA_HOME/bin/javac" --release "$release" -proc:none -Xlint:-options -d "$work/classes" -cp "$classpath" $(find "$work/src" -name '*.java')
 # The mixin list keeps the mixins this build has.
 sed -i 's/\r$//' "$work/classes/honeydusk.mixins.json"

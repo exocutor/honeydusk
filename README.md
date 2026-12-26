@@ -8,6 +8,8 @@
   <a href="https://github.com/exocutor/honeydusk/releases">Download</a> · <a href="#install">Install</a>
 </p>
 
+<h3 align="center"><a href="https://youtu.be/HzcXd_G2Jro"><b>Click to watch the trailer</b></a></h3>
+
 <p align="center"><a href="https://youtu.be/HzcXd_G2Jro"><img src="docs/trailer.jpg" width="1000" alt="Watch the trailer of Honeydusk 1.2 on YouTube"></a></p>
 
 Drop in one mod and the world looks different: clouds in layers, a real night sky, shadows from the sun, rain in gusts,
@@ -61,6 +63,19 @@ Also in 1.2:
 Some of this is off at first, so have a look in the menu.
 
 <p align="center"><img src="docs/art/head-fast.png" width="760" alt="How fast"></p>
+
+<h3 align="center">VULKAN + HIDDEN LAND = UP TO 3.8 TIMES THE FPS (26.2+)</h3>
+
+In Video Settings set Graphics API to Vulkan and restart the game, then turn on Hidden land on the Renderer page. From
+26.4 on the game starts with Vulkan by itself. This is 26.4.1 at 32 chunks on Intel UHD 770 with the visuals off:
+
+| | Hidden land off | Hidden land on |
+|---|---|---|
+| Town | 89 fps | 338 fps |
+| Forest | 163 fps | 336 fps |
+| Open land | 161 fps | 377 fps |
+
+The farther you see, the more you gain. At 12 chunks the town still runs twice as fast, and in a cave nothing changes.
 
 <p align="center"><img src="docs/art/chart-race.png" width="1000" alt="Frames per second on Intel UHD 770: Minecraft 191, Honeydusk 1.1 in the Pretty look 217, Honeydusk 1.2 in the Pretty look 265"></p>
 
