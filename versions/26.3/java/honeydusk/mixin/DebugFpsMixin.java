@@ -14,6 +14,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 abstract class DebugFpsMixin {
     @Inject(method = "display", at = @At("TAIL"))
     private void honeydusk$lines(DebugScreenDisplayer displayer, Level level, LevelChunk clientChunk, LevelChunk serverChunk, CallbackInfo info) {
+        if (!net.minecraft.client.Minecraft.getInstance().debugEntries.isOverlayVisible()) return;
         for (String line : DebugInfo.lines()) displayer.addLine(line);
     }
 }
