@@ -12,6 +12,7 @@ import com.mojang.renderpearl.api.pipeline.BindGroupLayout;
 import com.mojang.renderpearl.api.pipeline.ColorTargetState;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import com.mojang.renderpearl.api.pipeline.RenderPassLayout;
+import com.mojang.renderpearl.api.pipeline.UniformType;
 import com.mojang.renderpearl.api.textures.GpuTexture;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
 import com.mojang.renderpearl.frontend.FrontendCommandEncoder;
@@ -28,6 +29,9 @@ public final class LandPasses {
             GpuFormat.R32_UINT, RenderPassLayout.simple("Honeydusk land commands", GpuFormat.R32_UINT));
 
     private static final Map<RenderPipeline, GpuFormat> INTO = new java.util.LinkedHashMap<>();
+
+    // the block of the shaders that holds the turn of the view
+    static final String VIEW = "TerrainUniform";
 
     private LandPasses() {}
 
@@ -52,6 +56,18 @@ public final class LandPasses {
         var pass = encoder.createRenderPass(descriptor.build(new RenderPass.RenderArea(0, 0, width, height)));
         pass.setPipeline(RenderSystem.getCompiledPipeline(pipeline, pass.activeSubpass()));
         return pass;
+    }
+
+    // pictures a pass reads, each by its name
+    static BindGroupLayout pictures(String... names) {
+        var layout = BindGroupLayout.builder();
+        for (var name : names) layout.withUniform(name, UniformType.COMBINED_IMAGE_SAMPLER);
+        return layout.build();
+    }
+
+    static GpuTexture texture(String name, GpuFormat format, int width, int height) {
+        return RenderSystem.getDevice().createTexture(() -> "Honeydusk land " + name,
+                GpuTexture.USAGE_RENDER_ATTACHMENT | GpuTexture.USAGE_TEXTURE_BINDING | GpuTexture.USAGE_COPY_SRC, format, width, height, 1, 1);
     }
 
     static void copy(CommandEncoder encoder, GpuTexture from, GpuBuffer into, int width, int height) {

@@ -10,6 +10,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import honeydusk.packs.PackState;
 import honeydusk.render.SectionChanges;
+import honeydusk.visuals.Doors;
 import honeydusk.visuals.SunShadows;
 
 @Mixin(LevelExtractor.class)
@@ -23,9 +24,9 @@ abstract class SectionLookMixin {
 
     @Redirect(require = 1, method = "extract", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/SectionUpdateTracker$SectionDirtyState;isDirty()Z"))
     private boolean honeydusk$seen(SectionUpdateTracker.SectionDirtyState state) {
-        boolean changed = state.isDirty();
-        if (changed) SectionChanges.seen();
-        return changed;
+        if (!state.isDirty()) return false;
+        SectionChanges.seen();
+        return SectionChanges.inTime() || state.isDirtyFromPlayer() || Doors.waitedFor(state.getSectionNode());
     }
 
     @Redirect(require = 1, method = "extract", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/SectionUpdateTracker$SectionDirtyState;setNotDirty()V"))

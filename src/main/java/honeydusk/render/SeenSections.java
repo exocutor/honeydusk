@@ -1,21 +1,28 @@
 package honeydusk.render;
 
 import java.util.List;
+import java.util.Objects;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.ViewArea;
 import net.minecraft.client.renderer.chunk.SectionRenderDispatcher.RenderSection;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Display;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.Leashable;
 import net.minecraft.world.entity.LightningBolt;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
 import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
+import net.minecraft.world.entity.decoration.ItemFrame;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.monster.Guardian;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.FishingHook;
+import net.minecraft.world.item.ItemStack;
 import honeydusk.HoneyduskOptions;
 
 public final class SeenSections {
@@ -63,10 +70,22 @@ public final class SeenSections {
     }
 
     // drawn past its own box, or with a name that shows through the land
-    private static boolean reaches(Entity entity) {
+    static boolean reaches(Entity entity) {
         return entity instanceof Player || entity.isCustomNameVisible() || entity instanceof LightningBolt || entity instanceof FishingHook
                 || entity instanceof EnderDragon || entity instanceof Display || entity instanceof EndCrystal crystal && crystal.getBeamTarget() != null
-                || entity instanceof Guardian guardian && guardian.hasActiveAttackTarget() || entity instanceof Leashable leashed && leashed.getLeashHolder() != null;
+                || entity instanceof Guardian guardian && guardian.hasActiveAttackTarget() || entity instanceof Leashable leashed && leashed.getLeashHolder() != null
+                || carriesFigure(entity);
+    }
+
+    private static boolean carriesFigure(Entity entity) {
+        if (entity instanceof LivingEntity living) return figure(living.getItemBySlot(EquipmentSlot.HEAD)) || figure(living.getMainHandItem()) || figure(living.getOffhandItem());
+        return entity instanceof ItemEntity dropped ? figure(dropped.getItem()) : entity instanceof ItemFrame frame && figure(frame.getItem());
+    }
+
+    // whether an item takes its model from a resource pack, which can be of any size. servers build large creatures and furniture out of such items
+    static boolean figure(ItemStack stack) {
+        return !stack.isEmpty() && (stack.has(DataComponents.CUSTOM_MODEL_DATA)
+                || !Objects.equals(stack.get(DataComponents.ITEM_MODEL), stack.getPrototype().get(DataComponents.ITEM_MODEL)));
     }
 
     // a section shows what is in it when it was drawn this frame, holds no ground, or is not known at all

@@ -10,11 +10,9 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.renderer.chunk.CompiledSectionMesh;
 import net.minecraft.client.renderer.chunk.SectionRenderDispatcher.RenderSection;
 import net.minecraft.core.BlockPos;
 import net.minecraft.util.Mth;
-import net.minecraft.util.Util;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.levelgen.Heightmap;
@@ -32,11 +30,8 @@ public final class GroundOcclusion {
     // no point of a box lies farther than this from the nearest one a sight line is traced to. ground that much smaller all round
     // hides the points between them as well, and still does for a camera moved by as much
     private static final double APART = 3.2;
-    // the game's list of sections takes a moment to follow a jump
-    private static final double JUMP = 16.0;
-    private static final long FOLLOWING = 1000L;
-    // twice the way from the middle of a section to the farthest corner its faces can reach
-    private static final double SECTION = 32.0;
+    // the way from the middle of a section to the farthest corner its faces can reach
+    private static final double SECTION = 16.0;
     private static final float[] TARGETS = targets();
     private static final ExecutorService WORKER = Executors.newSingleThreadExecutor(task -> {
         var thread = new Thread(task, "Honeydusk ground occlusion");
@@ -64,9 +59,6 @@ public final class GroundOcclusion {
     private static volatile Answer hidden;
     private static volatile boolean tracing;
     private static double tracedX, tracedY, tracedZ;
-    private static double lastX, lastY, lastZ;
-    private static Object lastArea;
-    private static long followed;
     private static int tracedGeneration = -1;
     private static long tracedSections;
     private static long frameSections;
@@ -106,7 +98,6 @@ public final class GroundOcclusion {
             ground.clear();
             reading.clear();
             hidden = null;
-            lastArea = null;
             generation++;
         }
         spectating = game.player != null && level != null && (game.player.isSpectator() || underGround(game));
@@ -194,17 +185,11 @@ public final class GroundOcclusion {
     }
 
     public static long[] hidden(double cameraX, double cameraY, double cameraZ) {
-        long now = Util.getMillis();
-        Object area = Minecraft.getInstance().levelRenderer.viewArea();
-        if (area != lastArea || Mth.lengthSquared(cameraX - lastX, cameraY - lastY, cameraZ - lastZ) > JUMP * JUMP) followed = now + FOLLOWING;
-        lastArea = area;
-        lastX = cameraX;
-        lastY = cameraY;
-        lastZ = cameraZ;
-        if (now < followed) return null;
         var answer = hidden;
         if (answer == null || spectating || !HoneyduskOptions.groundOcclusion()) return null;
         if (Mth.lengthSquared(cameraX - answer.x, cameraY - answer.y, cameraZ - answer.z) >= APART * APART) return null;
+        // ground that covers a cave has to be in the list to be drawn
+        if (!Listing.follows(cameraX, cameraY, cameraZ)) return null;
         // from inside a block the ground around it is seen through
         var level = Minecraft.getInstance().level;
         return level == null || level.getBlockState(BlockPos.containing(cameraX, cameraY, cameraZ)).isSolidRender() ? null : answer.sections;
@@ -213,12 +198,7 @@ public final class GroundOcclusion {
     // the square of how far away a section's middle may be to be left out. ground is known before it is drawn,
     // and what covers a section is nearer than the section itself
     public static double reach(List<RenderSection> visible, double cameraX, double cameraY, double cameraZ) {
-        double nearest = Double.MAX_VALUE;
-        for (int at = 0; at < visible.size(); at++) {
-            var section = visible.get(at);
-            if (section.getSectionMesh() == CompiledSectionMesh.UNCOMPILED) nearest = Math.min(nearest, apart(section.getRenderOrigin(), cameraX, cameraY, cameraZ));
-        }
-        double reach = Math.sqrt(nearest) - SECTION;
+        double reach = Listing.drawn(visible, cameraX, cameraY, cameraZ) - SECTION;
         return reach > 0.0 ? reach * reach : 0.0;
     }
 

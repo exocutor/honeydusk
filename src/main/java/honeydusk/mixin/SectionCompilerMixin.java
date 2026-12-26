@@ -13,6 +13,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import honeydusk.Platform;
 import honeydusk.render.FarLeaves;
+import honeydusk.render.Slabs;
 import honeydusk.render.TranslucentFaces;
 import honeydusk.shader.PlantSway;
 import honeydusk.shader.WindMarks;
@@ -43,5 +44,6 @@ abstract class SectionCompilerMixin {
         WindMarks.mark(section, region, results);
         FarLeaves.mark(section, region, results);
         TranslucentFaces.mark(section, results);
+        ((Slabs.Access) (Object) results).honeydusk$slabs(Slabs.of(region));
     }
 }

@@ -51,4 +51,12 @@ abstract class RegionStatesMixin implements BuriedBlocks {
         for (var side : honeydusk$SIDES) if (!getBlockState(honeydusk$beside.setWithOffset(pos, side)).isSolidRender()) return false;
         return true;
     }
+
+    @Override
+    public int honeydusk$solid(int y, int z) {
+        int cornerX = minSectionX + 1 << 4, row = 0;
+        honeydusk$beside.set(cornerX, (minSectionY + 1 << 4) + y, (minSectionZ + 1 << 4) + z);
+        for (int x = -1; x <= 16; x++) if (getBlockState(honeydusk$beside.setX(cornerX + x)).isSolidRender()) row |= 1 << x + 1;
+        return row;
+    }
 }

@@ -99,6 +99,7 @@ public final class TerrainBatches {
         int maxSharedIndices;
         long signature;
         int meshChanges, listings;
+        long cover;
         final Object[][] sheerGroups = new Object[LAYERS.length][];
         double sheerX, sheerY, sheerZ;
         int sheerWrites = -1, sheerMaxSharedIndices;
@@ -133,7 +134,7 @@ public final class TerrainBatches {
             double detailReach, double canopyReach, double nearReach, boolean faceCulling, boolean translucentFaces, boolean ordered, long[] hidden, boolean parted) {
         if (frame == null || frame.parted != parted || parted && frame.partings != LandSight.partings() || frame.dispatcher != dispatcher || frame.count != visible.size() || frame.blockX != blockX || frame.blockY != blockY
                 || frame.blockZ != blockZ || frame.fog != FogReach.stamp() || frame.detailReach != detailReach || frame.canopyReach != canopyReach || frame.nearReach != nearReach
-                || frame.faceCulling != faceCulling || frame.translucentFaces != translucentFaces || frame.ordered != ordered || frame.hidden != hidden) {
+                || frame.faceCulling != faceCulling || frame.translucentFaces != translucentFaces || frame.ordered != ordered || frame.hidden != hidden || frame.cover != Cover.stamp()) {
             return false;
         }
         // the same sections are in sight with the same meshes for as long as neither has been touched
@@ -150,6 +151,9 @@ public final class TerrainBatches {
     public static void meshChanged() { MESH_CHANGES.incrementAndGet(); }
 
     public static void listChanged() { listings++; }
+
+    // changes with the list of sections and with their faces
+    static long land() { return (long) listings << 32 | MESH_CHANGES.get() & 0xFFFFFFFFL; }
 
     private static final it.unimi.dsi.fastutil.objects.ObjectArrayList<RenderSection> HOLDERS = new it.unimi.dsi.fastutil.objects.ObjectArrayList<>();
     private static int holdersListings = -1, holdersMeshChanges = -1, holdersOf = -1;
@@ -239,9 +243,9 @@ public final class TerrainBatches {
     }
 
     private static int viewKey(float cameraX, float cameraY, float cameraZ, boolean details, boolean canopies) {
-        return Math.clamp(Mth.floor(cameraX), -2, FaceCulling.BUCKETS) + 2
-                | Math.clamp(Mth.floor(cameraY), -2, FaceCulling.BUCKETS) + 2 << 5
-                | Math.clamp(Mth.floor(cameraZ), -2, FaceCulling.BUCKETS) + 2 << 10
+        return Math.clamp(Mth.floor(cameraX), -3, FaceCulling.BUCKETS) + 3
+                | Math.clamp(Mth.floor(cameraY), -3, FaceCulling.BUCKETS) + 3 << 5
+                | Math.clamp(Mth.floor(cameraZ), -3, FaceCulling.BUCKETS) + 3 << 10
                 | (details ? 1 << 15 : 0) | (canopies ? 1 << 16 : 0);
     }
 
@@ -287,8 +291,9 @@ public final class TerrainBatches {
         double detailReach = reach(HoneyduskOptions.detailCulling(), DETAIL_PIXELS);
         double canopyReach = reach(HoneyduskOptions.farLeafCulling(), CANOPY_PIXELS);
         double nearReach = FarLand.reachSquared();
-        var hidden = GroundOcclusion.hidden(camera.x, camera.y, camera.z);
-        var collector = GroundOcclusion.collector(camera.x, camera.y, camera.z);
+        boolean covering = Cover.ready();
+        var hidden = covering ? null : GroundOcclusion.hidden(camera.x, camera.y, camera.z);
+        var collector = covering ? null : GroundOcclusion.collector(camera.x, camera.y, camera.z);
         long signature = 0;
         int blockX = Mth.floor(camera.x), blockY = Mth.floor(camera.y), blockZ = Mth.floor(camera.z);
         boolean keeping = collector == null && !COUNT_QUADS && sections.isEmpty();
@@ -331,6 +336,7 @@ public final class TerrainBatches {
                     collector.add(index);
                 }
                 if (hidden != null && index < hidden.length && hidden[index] == place && GroundOcclusion.apart(origin, camera.x, camera.y, camera.z) < covered) continue;
+                if (covering && !Cover.shows(renderSection)) continue;
                 float cameraX = (float) (camera.x - origin.getX());
                 float cameraY = (float) (camera.y - origin.getY());
                 float cameraZ = (float) (camera.z - origin.getZ());
@@ -462,6 +468,7 @@ public final class TerrainBatches {
                 frame.translucentFaces = translucentFaces;
                 frame.ordered = orderedTranslucency;
                 frame.hidden = hidden;
+                frame.cover = Cover.stamp();
                 frame.count = visible.size();
                 frame.seen = Arrays.copyOf(seenNow, frame.count);
                 frame.meshes = Arrays.copyOf(meshesNow, frame.count);
@@ -602,10 +609,11 @@ public final class TerrainBatches {
                 } else {
                     float camera = group == FaceCulling.UP || group == FaceCulling.DOWN ? cameraY
                             : group == FaceCulling.EAST || group == FaceCulling.WEST ? cameraX : cameraZ;
-                    // the plane buckets on the camera's side of this direction
+                    // the plane buckets on the camera's side of this direction, and one more, as the wind moves leaves out of their plane
+                    // and the steps of a walk move the eye
                     int first = 0, end = FaceCulling.BUCKETS;
-                    if (FaceCulling.positive(group)) end = Math.min(end, Mth.floor(camera + 1.0f) + 1);
-                    else first = Math.max(first, Mth.floor(camera) + 1);
+                    if (FaceCulling.positive(group)) end = Math.min(end, Mth.floor(camera) + 3);
+                    else first = Math.max(first, Mth.floor(camera));
                     if (end > first) {
                         if (starts == null) {
                             extend(vertex, quad, quad + count, section);

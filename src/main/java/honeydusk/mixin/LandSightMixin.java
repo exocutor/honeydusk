@@ -1,8 +1,10 @@
 package honeydusk.mixin;
 
+import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import com.mojang.renderpearl.api.commands.RenderPass;
 import com.mojang.renderpearl.api.textures.GpuSampler;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
+import java.util.EnumMap;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayerGroup;
@@ -18,8 +20,11 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+import honeydusk.render.DrawGroups;
+import honeydusk.render.LandDraws;
 import honeydusk.render.LandSight;
 import honeydusk.render.SunCast;
 
@@ -31,11 +36,16 @@ abstract class LandSightMixin {
     @Shadow @Final private LevelRenderState levelRenderState;
     @Shadow private GpuSampler chunkLayerSampler;
 
-    @Inject(method = "prepareChunkRendersIndirect", at = @At("HEAD"), cancellable = true)
+    @Inject(method = "prepareChunkRendersIndirect", at = @At("HEAD"))
     private void honeydusk$part(Matrix4fc modelView, boolean ordered, CallbackInfoReturnable<ChunkSectionsToRender> result) {
-        if (LandSight.on() && !SunCast.casting()) {
-            result.setReturnValue(LandSight.prepare(modelView, ordered, sectionRenderDispatcher, visibleSections, optionsRenderState.chunkSectionFadeInTime));
-        }
+        DrawGroups.make(!LandSight.on() || SunCast.casting() ? null
+                : LandDraws.prepare(modelView, ordered, sectionRenderDispatcher, visibleSections, optionsRenderState.chunkSectionFadeInTime));
+    }
+
+    @Redirect(method = "prepareChunkRendersIndirect", at = @At(value = "NEW", target = "net/minecraft/client/renderer/chunk/ChunkSectionsToRender$DrawIndirect"))
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    private ChunkSectionsToRender.DrawIndirect honeydusk$made(GpuBufferSlice view, EnumMap groups, int longest, GpuBufferSlice sections) {
+        return DrawGroups.made() ? (ChunkSectionsToRender.DrawIndirect) DrawGroups.take() : new ChunkSectionsToRender.DrawIndirect(view, groups, longest, sections);
     }
 
     @Inject(method = "executeSolid", at = @At(value = "INVOKE", shift = At.Shift.AFTER, target = "Lnet/minecraft/client/renderer/chunk/ChunkSectionsToRender;"
@@ -43,7 +53,7 @@ abstract class LandSightMixin {
             + "Lcom/mojang/renderpearl/api/textures/GpuTextureView;Lnet/minecraft/client/renderer/chunk/ChunkSectionsToRender$ImprovedFogTextures;ZZ)V"))
     private void honeydusk$behind(ChunkSectionsToRender land, ChunkSectionsToRender.ImprovedFogTextures fog, FeatureRenderDispatcher.PreparedFrame features,
                                   RenderPass pass, boolean waterMask, CallbackInfo info) {
-        var behind = LandSight.judged(land, pass);
+        var behind = LandDraws.judged(land, pass);
         if (behind != null) {
             behind.renderGroup(ChunkSectionLayerGroup.OPAQUE, pass, chunkLayerSampler,
                     Minecraft.getInstance().getTextureManager().getTexture(TextureAtlas.LOCATION_BLOCKS).textureView(), fog, levelRenderState.renderWireframeTerrain, waterMask);
