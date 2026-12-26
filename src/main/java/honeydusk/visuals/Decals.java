@@ -27,6 +27,7 @@ import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.tags.FluidTags;
 
 public final class Decals {
@@ -35,6 +36,11 @@ public final class Decals {
     public static final int FALLING = 8;
     // a mote hanging in the air: dust, an ember, a firefly, a grain of blown sand
     public static final int MOTE = 9;
+    // ticks in which a bank dies away, and the part of its life after which it stands at its full strength
+    static final int DIES = 8;
+    private static final float FULL = 0.131f;
+    // the level direction across the view in the last picture
+    private static float spreadX = 1.0f, spreadZ;
     public static final int CUBE = 10;
     public static final int HALO = 11;
     // the sheet of water a splash throws up round it, and the column that springs up in its middle
@@ -527,6 +533,60 @@ public final class Decals {
         return slot;
     }
 
+    // whether a wall, a house or a cliff stands over this place: leaves do not count, nor does a lone trunk
+    static boolean roofed(ClientLevel level, double px, double py, double pz, double over) {
+        int bx = Mth.floor(px), bz = Mth.floor(pz);
+        double least = py + over;
+        return rises(level, bx, bz, least)
+                && (rises(level, bx + 2, bz, least) || rises(level, bx - 2, bz, least) || rises(level, bx, bz + 2, least) || rises(level, bx, bz - 2, least));
+    }
+
+    private static boolean rises(ClientLevel level, int bx, int bz, double least) { return level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, bx, bz) > least; }
+
+    // whether such a thing stands in the way for so many blocks
+    static boolean barred(ClientLevel level, double px, double py, double pz, float alongX, float alongZ, float far, double over) {
+        for (float on = 0.0f; on < far + 1.0f; on++) {
+            float at = Math.min(on, far);
+            if (roofed(level, px + alongX * at, py, pz + alongZ * at, over)) return true;
+        }
+        return false;
+    }
+
+    // a veil ends at the wall it runs into, a bank where its picture would cut into one, and round an eye under a roof none hangs in the room
+    private static boolean entersHouse(int slot, boolean housed, Entity viewer) {
+        float half = size0[slot] * 0.5f;
+        if (housed) {
+            double dx = x[slot] - viewer.getX(), dz = z[slot] - viewer.getZ(), near = half + 2.0;
+            if (dx * dx + dz * dz < near * near) return true;
+        }
+        float fast = Mth.sqrt(vx[slot] * vx[slot] + vz[slot] * vz[slot]);
+        // mist that hardly moves lies round a house
+        if (fast < 0.05f) return false;
+        boolean low = size1[slot] <= 1.0f;
+        float ahead = half / fast + DIES;
+        if (low && roofed(world, x[slot] + vx[slot] * ahead, y[slot], z[slot] + vz[slot] * ahead, 1.9)) return true;
+        // the picture stands across the view and is thin at both ends, and a bank rolls over what is lower than three blocks from its foot
+        double over = low ? 1.9 : 2.9 - size1[slot] * 0.25;
+        double toX = x[slot] + vx[slot] * DIES, toZ = z[slot] + vz[slot] * DIES;
+        for (int part = -2; part <= 2; part++) {
+            float off = part * half * 0.4f;
+            if (roofed(world, toX + spreadX * off, y[slot], toZ + spreadZ * off, over)) return true;
+        }
+        return false;
+    }
+
+    private static int landAt(double px, double pz) {
+        return world.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, Mth.floor(px), Mth.floor(pz));
+    }
+
+    // fades from the light it has now, within a few ticks
+    private static void dieAway(int slot) {
+        float span = age[slot] / (float) life[slot], left = Math.min(span, 1.0f - span);
+        if (life[slot] - age[slot] <= DIES) return;
+        life[slot] = Math.max(DIES + 1, Math.round(DIES / Math.clamp(left, 0.01f, FULL)));
+        age[slot] = life[slot] - DIES;
+    }
+
     public static int halo(double px, double py, double pz, float size, float before, float r, float g, float b, float a) {
         int slot = add(HALO, CELL_WHITE, px, py, pz, size, size, Integer.MAX_VALUE, r, g, b, a);
         if (slot >= 0) {
@@ -794,6 +854,7 @@ public final class Decals {
         // it flickers as it goes out
         flare = flare < 0.05f ? 0.0f : flare * ((viewer.tickCount & 1) == 0 ? 0.9f : 0.62f);
         while (reached > 0 && !live[reached - 1]) reached--;
+        boolean housed = roofed(world, viewer.getX(), viewer.getEyeY(), viewer.getZ(), 0.3);
         for (int slot = 0; slot < reached; slot++) {
             if (!live[slot]) continue;
             prevX[slot] = x[slot];
@@ -852,7 +913,19 @@ public final class Decals {
                 x[slot] += vx[slot] + Mth.sin(wander) * 0.004f;
                 y[slot] += vy[slot] + Mth.cos(wander * 0.8f) * 0.002f;
                 z[slot] += vz[slot] + Mth.cos(wander * 1.3f) * 0.004f;
-                if (impact[slot] == 0 && (age[slot] & 15) == (slot & 15)) light[slot] = lightAt(x[slot], y[slot], z[slot]);
+                boolean bank = cell[slot] == CELL_GLOW && size1[slot] != size0[slot];
+                if (bank && entersHouse(slot, housed, viewer)) dieAway(slot);
+                double under = 0.0;
+                if (bank) {
+                    // it takes its light from above the ground, inside a trunk it keeps the light it had, and it rises over a step before it is there
+                    double foot = y[slot] - size1[slot] * 0.25;
+                    under = Math.max(0.0, landAt(x[slot], z[slot]) - foot);
+                    if (under > 1.9) continue;
+                    double soon = landAt(x[slot] + vx[slot] * 8.0, z[slot] + vz[slot] * 8.0) - foot;
+                    if (soon <= 1.9) under = Math.max(under, soon);
+                }
+                if (impact[slot] == 0 && (age[slot] & 15) == (slot & 15)) light[slot] = lightAt(x[slot], y[slot] + under, z[slot]);
+                y[slot] += Math.min(0.12, under);
                 continue;
             }
             if (kindOf == CROWN || kindOf == JET || kindOf == SPLASH || kindOf == PATTER) continue;
@@ -1088,6 +1161,8 @@ public final class Decals {
         // the level direction across the view, for sprites that stand upright
         float flat = Mth.sqrt(rx * rx + rz * rz);
         float fx = flat < 1.0e-4f ? 1.0f : rx / flat, fz = flat < 1.0e-4f ? 0.0f : rz / flat;
+        spreadX = fx;
+        spreadZ = fz;
         int quads = 0;
         if (sprites == null && !unreadable) {
             sprites = SpriteVertices.of(DefaultVertexFormat.PARTICLE);

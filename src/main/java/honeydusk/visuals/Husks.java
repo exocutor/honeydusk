@@ -302,9 +302,9 @@ public final class Husks {
 
     private static boolean woolly(LivingEntity entity) { return entity instanceof Sheep sheep && !sheep.isSheared() && !sheep.isBaby(); }
 
-    // whether the body comes apart here in place of the game's puff
+    // whether the body comes apart here in place of the game's puff, which also greets those that appear alive
     public static boolean falls(LivingEntity entity) {
-        if (!(entity.level() instanceof ClientLevel level) || !HoneyduskOptions.creatureCrumbs()) return false;
+        if (!(entity.level() instanceof ClientLevel level) || !HoneyduskOptions.creatureCrumbs() || !entity.isDeadOrDying()) return false;
         return near(level, entity) && deaths < DEATHS && Shards.free() / 2 > FEWEST && ++deaths > 0 && crumble(level, entity);
     }
 

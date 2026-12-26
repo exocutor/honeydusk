@@ -43,7 +43,7 @@ public final class AirShader {
 
     private AirShader() {}
 
-    static String read(String file) {
+    public static String read(String file) {
         try (var input = AirShader.class.getResourceAsStream("/assets/honeydusk/shaders/core/" + file)) {
             if (input == null) throw new IOException("Missing shader " + file);
             return new String(input.readAllBytes(), StandardCharsets.UTF_8);

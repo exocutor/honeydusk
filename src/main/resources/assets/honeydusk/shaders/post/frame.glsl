@@ -2,7 +2,7 @@
 layout(std140) uniform HoneyduskFrame {
     vec4 Proj; // projection: x scale, y scale, depth terms A and B
     vec4 Passes; // bloom, light shafts, ambient occlusion: 1 when on, depth of field: 1 + its strength when on
-    vec4 Looks; // grade on, heat haze amount, edge smoothing on, medium (0 air, 1 water, 2 lava)
+    vec4 Looks; // grade on, heat haze amount, edge smoothing on (1) or left to the passes that gather the picture (2), medium (0 air, 1 water, 2 lava)
     vec4 TimeFog;
     vec4 Sun; // sun or moon position in uv, how much of it shows, width / height
     vec4 SunDir; // toward the sun or moon in world axes, depth range (0 for -1..1, 1 for 0..1)

@@ -19,7 +19,7 @@ public final class SkinPixels {
     public static void note(Identifier skin, NativeImage image) { NOTED.put(skin, read(image)); }
 
     // null while the skin is not here, empty when it is not a skin's size
-    static int[] of(Identifier skin) { return NOTED.get(skin); }
+    public static int[] of(Identifier skin) { return NOTED.get(skin); }
 
     static int[] read(NativeImage image) {
         if (image.getWidth() != SIDE || image.getHeight() != SIDE) return new int[0];

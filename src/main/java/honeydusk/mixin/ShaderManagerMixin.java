@@ -12,6 +12,7 @@ import honeydusk.shader.AirShader;
 import honeydusk.shader.BodyFog;
 import honeydusk.shader.CloudShader;
 import honeydusk.shader.Glint;
+import honeydusk.shader.HerdShader;
 import honeydusk.shader.TerrainShader;
 import honeydusk.visuals.PostShaders;
 
@@ -22,7 +23,7 @@ abstract class ShaderManagerMixin {
     private static Object honeydusk$source(Object shader, Object source) {
         if (!(source instanceof String text)) return source;
         String name = String.valueOf(shader);
-        return CloudShader.source(name, AirShader.land(name, TerrainShader.source(name, BodyFog.source(name, Glint.source(name, text)))));
+        return CloudShader.source(name, AirShader.land(name, TerrainShader.source(name, HerdShader.source(name, BodyFog.source(name, Glint.source(name, text))))));
     }
 
     // shared pieces of shader text are read apart from the shaders that take them in

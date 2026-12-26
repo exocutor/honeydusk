@@ -14,13 +14,14 @@ public final class Glint {
         // the picture's own stripes show while the sheen has no strength
         vec4 honeyduskSheen(vec4 stripes, vec2 at) {
             if (HoneyduskStrength.w <= 0.0) return stripes;
-            float phase = at.x * 1.7 + at.y * 0.9;
+            // the game starts its scroll over by whole pictures, so everything here repeats with the picture
+            float phase = at.x * 3.0 + at.y;
             // the game's time of day counts the day as one, so this is seconds
             float seconds = GameTime * 1200.0;
             // a small thing spans little of the wave, so the wave travels and leaves a faint shine behind it
-            float wave = 0.5 + 0.5 * sin((phase * 1.6 - seconds / 8.0) * 6.2831853);
+            float wave = 0.5 + 0.5 * sin((phase - seconds / 8.0) * 6.2831853);
             float soft = wave * wave * (3.0 - 2.0 * wave);
-            float turn = fract(seconds / 6.0 + phase * 0.15) * 3.0;
+            float turn = fract(seconds / 6.0 + 0.06 * sin((at.x + at.y) * 6.2831853)) * 3.0;
             vec3 lilac = vec3(0.62, 0.45, 1.0), rose = vec3(1.0, 0.52, 0.82), sky = vec3(0.45, 0.72, 1.0);
             vec3 hue = turn < 1.0 ? mix(lilac, rose, turn) : turn < 2.0 ? mix(rose, sky, turn - 1.0) : mix(sky, lilac, turn - 2.0);
             return vec4(hue * (0.36 + 0.48 * soft) * HoneyduskStrength.w, 1.0);

@@ -11,6 +11,7 @@ import java.lang.invoke.MethodType;
 // whether a shader pack draws the world, Honeydusk's own page or Iris may have put it on, and Iris is asked once a tick
 public final class IrisPacks {
     private static final MethodHandle IN_USE = find();
+    public static final boolean INSTALLED = IN_USE != null;
     private static final int PARTICLE_BYTES = widened();
     private static volatile boolean on;
     private static boolean told;

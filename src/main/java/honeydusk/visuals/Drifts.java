@@ -12,6 +12,7 @@ final class Drifts {
     private static final int PIECES = 6;
     // ticks in which one comes up and dies away
     private static final float COMES = 7.0f, GOES = 9.0f;
+    private static final float LONGEST = 5.4f;
     private static final double[] x = new double[MOST], y = new double[MOST], z = new double[MOST], wasX = new double[MOST], wasY = new double[MOST], wasZ = new double[MOST];
     private static final double[] ground = new double[MOST];
     private static final float[] speed = new float[MOST], length = new float[MOST], width = new float[MOST], strength = new float[MOST];
@@ -30,8 +31,13 @@ final class Drifts {
 
     static boolean room() { return live < MOST; }
 
-    static void add(double px, double py, double pz, boolean flies, boolean snowy, float fast, float a, int color) {
-        if (!room()) return;
+    // on the ground it winds over a step, in the air it meets the wall at its own height
+    private static double over(boolean flies) { return flies ? 0.2 : 1.9; }
+
+    static void add(ClientLevel level, double px, double py, double pz, boolean flies, boolean snowy, float fast, float a, int color) {
+        // none comes up right before a wall
+        float heading = Wind.heading(level);
+        if (!room() || Decals.barred(level, px, py, pz, Mth.cos(heading), Mth.sin(heading), LONGEST * 0.5f + fast * GOES, over(flies))) return;
         while (life[next] > 0) next = (next + 1) % MOST;
         int slot = next;
         live++;
@@ -40,7 +46,7 @@ final class Drifts {
         z[slot] = wasZ[slot] = pz;
         ground[slot] = py;
         speed[slot] = fast;
-        length[slot] = 3.0f + (slot * 7 & 15) * 0.16f;
+        length[slot] = LONGEST - (slot * 7 & 15) * 0.16f;
         width[slot] = 0.75f;
         strength[slot] = a;
         age[slot] = 0;
@@ -68,6 +74,9 @@ final class Drifts {
             wasZ[slot] = z[slot];
             x[slot] += alongX * speed[slot];
             z[slot] += alongZ * speed[slot];
+            // it ends before its head reaches a wall or a house
+            float ahead = length[slot] * 0.5f + speed[slot] * GOES;
+            if (life[slot] - age[slot] > GOES + 1 && Decals.roofed(level, x[slot] + alongX * ahead, y[slot], z[slot] + alongZ * ahead, over(aloft[slot]))) life[slot] = age[slot] + 1 + (int) GOES;
             if (aloft[slot]) {
                 y[slot] += Mth.sin(age[slot] * 0.2f + slot) * 0.012f;
                 continue;

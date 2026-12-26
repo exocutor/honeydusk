@@ -18,8 +18,10 @@ abstract class CameraMixin {
     @Shadow @Final private Vector3f forwards;
     @Shadow @Final private Vector3f up;
     @Shadow @Final private Vector3f left;
+    @Shadow private int matrixPropertiesDirty;
 
-    @Inject(method = "update", at = @At("TAIL"))
+    // before the frustum is taken, so what is culled fits the leaning view
+    @Inject(method = "update", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Camera;alignWithEntity(F)V", shift = At.Shift.AFTER))
     private void honeydusk$motion(CallbackInfo info) {
         if (honeydusk.photo.PhotoMode.on()) return;
         float partialTick = Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(false);
@@ -29,5 +31,6 @@ abstract class CameraMixin {
         forwards.set(0.0f, 0.0f, -1.0f).rotate(rotation);
         up.set(0.0f, 1.0f, 0.0f).rotate(rotation);
         left.set(-1.0f, 0.0f, 0.0f).rotate(rotation);
+        matrixPropertiesDirty |= 3;
     }
 }

@@ -42,14 +42,14 @@ public final class PostShaders {
 
     public static Identifier effect() { return Meter.running() ? Meter.effect() : HoneyduskOptions.fastShaders() ? EFFECT_FAST : EFFECT; }
 
-    public static boolean ours(Identifier effect) { return effect.equals(EFFECT) || effect.equals(EFFECT_FAST) || effect.equals(PhotoPass.EFFECT) || effect.equals(Meter.FULL) || effect.equals(Meter.FAST)
+    public static boolean ours(Identifier effect) { return effect.equals(EFFECT) || effect.equals(EFFECT_FAST) || effect.equals(PhotoPass.EFFECT) || effect.equals(HeatPass.EFFECT) || effect.equals(Meter.FULL) || effect.equals(Meter.FAST)
             || effect.equals(WorldScale.EFFECT) || effect.equals(Timing.GAUGE_EFFECT); }
 
     // the shaders over the world, those in use and those that are measured
     public static boolean world(Identifier effect) { return effect.equals(EFFECT) || effect.equals(EFFECT_FAST); }
     // the fragment shaders of the passes, by file name without extension
     public static final List<String> SHADERS = List.of("glow", "down", "glowsum", "shaftcast", "shaftblur", "ssao", "aoblur", "dof", "composite", "lite", "litemix",
-            "photofocus", "photobokeh", "photolook", "upscale", "gauge");
+            "photofocus", "photobokeh", "photolook", "heat", "way", "gather", "show", "gauge");
     // the fast pipeline's pass that works out, at half size, what each pixel is to be multiplied by
     private static final String FAST = "lite";
     private static final String FAST_MIX = "litemix";
@@ -75,7 +75,7 @@ public final class PostShaders {
     }
 
     public static String source(String shader, boolean places) throws IOException {
-        String source = read(shader + ".fsh").replace("//#frame", read("frame.glsl")).replace("//#photo", read("photo.glsl"));
+        String source = read(shader + ".fsh").replace("//#frame", read("frame.glsl")).replace("//#photo", read("photo.glsl")).replace("//#past", read("past.glsl")).replace("//#sway", AirShader.read("sway.glsl"));
         return places ? source : source.replace("#extension GL_ARB_separate_shader_objects : require\n", "").replaceAll("layout\\(location = \\d+\\) ", "");
     }
 
@@ -200,7 +200,7 @@ public final class PostShaders {
         return json.append("]}").toString();
     }
 
-    static void pass(StringBuilder json, String shader, String output, String uniforms, String... inputs) {
+    public static void pass(StringBuilder json, String shader, String output, String uniforms, String... inputs) {
         json.append("{\"vertex_shader\":\"").append(QUAD).append("\",\"fragment_shader\":\"honeydusk:post/").append(shader)
                 .append("\",\"inputs\":[").append(String.join(",", inputs)).append("],\"output\":\"").append(output).append('"');
         if (uniforms != null) json.append(",\"uniforms\":{").append(uniforms).append('}');
@@ -220,9 +220,12 @@ public final class PostShaders {
                 + second + "\",\"type\":\"float\",\"value\":" + secondValue + "}]";
     }
 
+    // what the look of this frame left for the finished picture: how dark its edges are
+    public static float edges() { return ShaderFrame.takeEdges(); }
+
     private static String frame() { return block(FRAME_BLOCK, ShaderFrame.SLOTS); }
 
-    static String block(String name, int slots) {
+    public static String block(String name, int slots) {
         var block = new StringBuilder("\"" + name + "\":[");
         for (int slot = 0; slot < slots; slot++) {
             block.append("{\"name\":\"Slot").append(slot).append("\",\"type\":\"vec4\",\"value\":[0.0,0.0,0.0,0.0]},");
@@ -257,7 +260,7 @@ public final class PostShaders {
 
     public interface Chain { List<PostPass> honeydusk$passes(); }
 
-    public static boolean shared(GpuBuffer buffer) { return buffer != null && (buffer == frameBuffer || buffer == PhotoPass.buffer); }
+    public static boolean shared(GpuBuffer buffer) { return buffer != null && (buffer == frameBuffer || buffer == PhotoPass.buffer || buffer == HeatPass.buffer || WorldScale.shared(buffer)); }
 
     public static void feed(PostChain chain) {
         if (frameBuffer == null) {
@@ -273,7 +276,7 @@ public final class PostShaders {
     }
 
     // the passes of a chain read one buffer in place of the ones they were made with
-    static void share(PostChain chain, String block, GpuBuffer shared) {
+    public static void share(PostChain chain, String block, GpuBuffer shared) {
         if (!((Object) chain instanceof Chain passes)) return;
         for (var pass : passes.honeydusk$passes()) {
             if (!((Object) pass instanceof Pass uniforms)) continue;

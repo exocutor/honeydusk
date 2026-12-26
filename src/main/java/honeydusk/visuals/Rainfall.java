@@ -13,6 +13,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.InfestedBlock;
 import net.minecraft.world.level.levelgen.Heightmap;
 
 // rain that leans with the wind and comes in gusts, and what it does where it lands
@@ -100,6 +101,8 @@ public final class Rainfall {
         if (!fluid.isEmpty() || state.is(Blocks.MAGMA_BLOCK) || state.is(BlockTags.CAMPFIRES)) return;
         var shape = state.getCollisionShape(level, POS);
         if (!shape.isEmpty()) grounds[at] = top - 1 + (float) shape.max(Direction.Axis.Y);
+        // a block with silverfish in it takes the rain like the one it passes for
+        if (state.getBlock() instanceof InfestedBlock infested) state = infested.getHostBlock().defaultBlockState();
         // what a hand digs quickly is soft, glass aside
         kinds[at] = (byte) (state.is(BlockTags.LEAVES) ? LEAVES : state.getDestroySpeed(level, POS) < 1.0f && !state.is(BlockTags.IMPERMEABLE) ? SOFT : HARD);
         tones[at] = state.getMapColor(level, POS).col;

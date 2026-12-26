@@ -52,25 +52,17 @@ public final class TerrainShader {
                 if (honeyduskSeen > 0.0) {
                     vec2 honeyduskSpot = pos.xz + HoneyduskWind.zw;
                     float honeyduskForce = length(HoneyduskWind.xy);
-                    vec2 honeyduskWay = HoneyduskWind.xy / max(honeyduskForce, 0.001);
-                    float honeyduskGust = honeyduskKind == 5 ? 0.0 : honeyduskGusts(honeyduskSpot);
+                    float honeyduskGust = honeyduskKind == 5 ? 0.0 : honeyduskGusts(honeyduskSpot, HoneyduskGust.xyz);
                     if (honeyduskKind == 2) {
-                        // plants bow before a gust and tremble in it, and stand quiet where no sky looks in
                         float honeyduskOpen = smoothstep(0.35, 0.9, honeyduskSkyward(UV2));
-                        float honeyduskLean = (0.02 + (0.07 + 0.36 * honeyduskForce) * honeyduskGust) * honeyduskOpen;
-                        float honeyduskShiver = sin(GameTime * 8400.6188 + dot(honeyduskSpot, vec2(1.8899, 2.3071))) * (0.016 + 0.05 * honeyduskGust * honeyduskOpen);
-                        vec2 honeyduskBow = (honeyduskWay * (honeyduskLean + honeyduskShiver * 0.6) + vec2(-honeyduskWay.y, honeyduskWay.x) * honeyduskShiver * 0.8) * honeyduskWind * honeyduskSeen;
+                        vec2 honeyduskBow = honeyduskStem(honeyduskSpot, GameTime, HoneyduskWind.xy, honeyduskGust, honeyduskOpen) * honeyduskWind * honeyduskSeen;
                         float honeyduskDown = dot(honeyduskBow, honeyduskBow) * 0.6;
                         honeyduskTrodden(pos, honeyduskBow, honeyduskDown);
                         pos += vec3(honeyduskBow.x, -honeyduskDown, honeyduskBow.y);
                         // the bowed blades turn their pale sides up, so a gust is seen running over the land
                         honeyduskSheen += (0.24 * honeyduskGust - 0.05) * min(1.0, honeyduskForce * 2.0) * honeyduskOpen * min(1.0, honeyduskWind) * honeyduskSeen;
                     } else if (honeyduskKind == 1) {
-                        float honeyduskStir = (0.55 + 1.1 * honeyduskGust) * honeyduskWind * honeyduskSeen;
-                        pos.x += sin(GameTime * 4523.8934 + (honeyduskSpot.x + honeyduskSpot.y + Position.y) * 0.3926991) * 0.03 * honeyduskStir;
-                        pos.y += sin(GameTime * 3769.9112 + (Position.y + honeyduskSpot.x) * 0.3926991) * 0.018 * honeyduskStir;
-                        pos.z += cos(GameTime * 3392.9201 + (honeyduskSpot.y + Position.y) * 0.3926991) * 0.03 * honeyduskStir;
-                        pos.xz += honeyduskWay * 0.09 * honeyduskForce * honeyduskGust * honeyduskWind * honeyduskSeen;
+                        pos += honeyduskLeaf(honeyduskSpot, Position.y, GameTime, HoneyduskWind.xy, honeyduskGust) * honeyduskWind * honeyduskSeen;
                         honeyduskSheen += (0.11 * honeyduskGust - 0.02) * min(1.0, honeyduskForce * 2.0) * min(1.0, honeyduskWind) * honeyduskSeen;
                     } else {
                         // what grows in water or in still air rocks slowly to and fro
@@ -104,13 +96,7 @@ public final class TerrainShader {
                 honeyduskSheen = 1.0 - 0.6 * honeyduskSunk;
             }
         """;    
-    // gusts are patches that travel with the wind, honeydusk.visuals.Gusts reckons the same ones for what flies in it
-    private static final String GUSTS = """
-        float honeyduskGusts(vec2 spot) {
-            vec3 turned = sin(vec3(dot(spot, vec2(9.0, 3.0)), dot(spot, vec2(-4.0, 10.0)), dot(spot, vec2(13.0, -8.0))) * 0.024543693 - HoneyduskGust.xyz);
-            return smoothstep(0.1, 1.9, turned.x + turned.y + turned.z * 0.6);
-        }
-
+    private static final String TRODDEN = """
         float honeyduskSkyward(ivec2 light) { return float(light.y) / 240.0; }
 
         float honeyduskSkyward(vec2 light) { return light.y * 255.0 / 240.0; }
@@ -163,6 +149,7 @@ public final class TerrainShader {
             vec4 HoneyduskGust;
             vec4 HoneyduskStrength;
             vec4 HoneyduskFeet[16];
+            vec4 HoneyduskPicture;
         """;
     // a carried light raises the land's block light the way a lamp would, falling a level each block away
     private static final String LIT_BY = """
@@ -317,11 +304,19 @@ public final class TerrainShader {
     // the same colours for less: the size of the picture on the screen gives one level to read at, where the game hands the card a slope
     private static final String READ = """
         vec4 honeyduskRead(sampler2D source, vec2 uv, vec2 size) {
-            vec2 at = uv * size, du = dFdx(at), dv = dFdy(at), wide = sqrt(du * du + dv * dv);
+            vec2 at = uv * size, du = dFdx(at) * HoneyduskPicture.x, dv = dFdy(at) * HoneyduskPicture.x, wide = sqrt(du * du + dv * dv);
         @SPREAD@    vec2 middle = round(at) - 0.5;
             vec2 near = (middle + clamp((at - middle - 0.5) / wide + 0.5, 0.0, 1.0)) / size;
             vec4 color = textureLod(source, near, 0.5 * log2(max(dot(du, du), dot(dv, dv))));
             return @MIXED@;
+        }
+
+        """;
+    // anisotropic filtering cannot do without the slope
+    private static final String READ_SLOPED = """
+        vec4 honeyduskRead(sampler2D source, vec2 uv, vec2 size) {
+            vec2 du = dFdx(uv) * HoneyduskPicture.x, dv = dFdy(uv) * HoneyduskPicture.x;
+            return sampleNearest(source, uv, 1.0 / size, du, dv, sqrt(du * du + dv * dv));
         }
 
         """;
@@ -349,6 +344,38 @@ public final class TerrainShader {
     private static final Pattern FOGGED = Pattern.compile("fragColor = (calculateFinalColor\\(color\\)|apply_fog\\(color, sphericalVertexDistance, cylindricalVertexDistance, [^;]*, FogColor\\));");
     // see-through land drawn in any order and fog that takes the colour of the sky behind it are left to the game
     private static final String GAME_FOG = "#if defined(OIT_ACCUMULATE) || defined(OIT_ALPHA_ONLY) || defined(IMPROVED_FOG)\n    ";
+    // while the picture is gathered over the frames, solid land says in its alpha whether it moves by itself, and what is drawn over it raises that
+    private static final String MARK = """
+
+            #ifndef OIT_ACCUMULATE
+            #ifdef ALPHA_CUTOUT
+            if (ALPHA_CUTOUT > 0.3)
+            #endif
+            fragColor.a = mix(fragColor.a, @STIRS@, HoneyduskPicture.y);
+            #endif
+        """;
+    // what stirs, for post/way.fsh: a plant tells with up to 0.04 how far up its stem a place is, leaves are 0.06, the rest cannot be followed
+    private static final String STIRS = """
+
+            #ifndef HONEYDUSK_FAR
+            if (honeyduskMoves && honeyduskKind == 1) honeyduskStirs = 0.06;
+            else if (honeyduskMoves && honeyduskKind == 2) honeyduskStirs = honeyduskSkyward(UV2) > 0.6 ? 0.04 : 0.0;
+            else if (honeyduskMoves && honeyduskKind <= 5) honeyduskStirs = 0.6 * (1.0 - smoothstep(32.0, 68.0, length(pos)));
+            #endif
+        """;
+    // fire and all else that glows has pictures that run by themselves
+    private static final String GLOWS = """
+
+            #ifndef HONEYDUSK_FAR
+            honeyduskStirs = honeyduskGlowing(UV2) ? 0.6 : 0.0;
+            #endif
+        """;
+    private static final String GLOWING = """
+        bool honeyduskGlowing(ivec2 light) { return light.x >= 240; }
+
+        bool honeyduskGlowing(vec2 light) { return light.x > 0.93; }
+
+        """;
     private static volatile boolean lavaHues;
 
     private TerrainShader() {}
@@ -368,10 +395,9 @@ public final class TerrainShader {
     // a change of the filtering loads the shaders anew, so each needs only the one way
     private static String read(String source) {
         var filtering = Minecraft.getInstance().options.textureFiltering().get();
-        // anisotropic filtering cannot do without the slope
-        if (filtering == TextureFilteringMethod.ANISOTROPIC || !source.contains(READING) || !source.contains("void main() {")) return source;
+        if (!source.contains(READING) || !source.contains("void main() {")) return source;
         boolean soft = filtering == TextureFilteringMethod.RGSS;
-        String read = READ.replace("@SPREAD@", soft ? SPREAD : "").replace("@MIXED@", soft ? "mix(color, spread, soft)" : "color");
+        String read = filtering == TextureFilteringMethod.ANISOTROPIC ? READ_SLOPED : READ.replace("@SPREAD@", soft ? SPREAD : "").replace("@MIXED@", soft ? "mix(color, spread, soft)" : "color");
         return source.replace(READING, "honeyduskRead(Sampler0, texCoord0, vec2(TextureSize))").replace("void main() {", read + "void main() {");
     }
 
@@ -403,7 +429,9 @@ public final class TerrainShader {
         boolean fades = faded.find();
         String step = FOG_STEP.replace("@SEEN@", fades ? faded.group(1) : "chunkVisibility").replace("@SHARE@", fades ? " * FogColor.a" : "");
         if (fades) source = faded.replaceFirst(GAME_FOG + "$0\n    #else\n    color.a *= mix(FogColor.a, 1.0, $1);\n    #endif");
-        return FOGGED.matcher(source).replaceFirst(GAME_FOG + "$0\n    #else\n    " + step + "    #endif");
+        boolean stirs = source.contains("void main() {");
+        if (stirs) source = source.replace("void main() {", NEAR + varying(source, "in", "float honeyduskStirs", 8) + "#else\n#define honeyduskStirs 0.0\n#endif\nvoid main() {");
+        return FOGGED.matcher(source).replaceFirst(GAME_FOG + "$0\n    #else\n    " + step + "    #endif" + MARK.replace("@STIRS@", stirs ? "honeyduskStirs" : "0.0"));
     }
 
     // a varying as this shader writes its own, with a place named or without
@@ -453,18 +481,18 @@ public final class TerrainShader {
     }
 
     private static String moved(String shader, String source) {
-        if (!HoneyduskOptions.motionWritten()) return source;
         var lit = LIT.matcher(source);
-        String place = source.contains(PLACE) ? PLACE : PLACE_BY_SECTION;
+        String place = source.contains(PLACE) ? PLACE : PLACE_BY_SECTION, stirs = NEAR + varying(source, "out", "float honeyduskStirs", 8) + "#endif\n";
+        if (!HoneyduskOptions.motionWritten() && source.contains(place)) return source.replace(place, place + GLOWS).replace("void main() {", stirs + GLOWING + "void main() {");
         if (!source.contains(place) || !lit.find() || !source.contains("void main() {")) {
             Honeydusk.LOG.warn("The terrain shader has an unexpected form; plants, leaves and water will not move");
-            return source;
+            return source.replace("void main() {", stirs + "void main() {\n    " + NEAR + "    honeyduskStirs = 0.0;\n    #endif\n");
         }
         Honeydusk.LOG.info("Terrain shader {}: wind and waves", shader);
         String moved = lit.replaceFirst("vertexColor = vec4(Color.rgb * honeyduskSheen, honeyduskMoves ? 1.0 : Color.a) * $1(Sampler2, UV2);")
                 .replace(PLAIN, "vertexColor = vec4(Color.rgb * honeyduskSheen, honeyduskMoves ? 1.0 : Color.a);")
-                .replace(place, place + MOTION);
+                .replace(place, place + MOTION + GLOWS + STIRS);
         String known = source.contains("GameTime") || source.contains("globals.glsl") ? "" : globals(CLOCK);
-        return moved.replace("void main() {", known + GUSTS + "void main() {");
+        return moved.replace("void main() {", known + stirs + AirShader.read("sway.glsl") + "\n" + TRODDEN + GLOWING + "void main() {");
     }
 }

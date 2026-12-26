@@ -4,6 +4,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.world.level.material.FogType;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
+import org.joml.Vector4f;
 
 public final class FrameCamera {
     static final Matrix4f projection = new Matrix4f();
@@ -16,6 +17,25 @@ public final class FrameCamera {
     static Vec3 pos = Vec3.ZERO;
 
     private FrameCamera() {}
+
+    public static boolean look(Minecraft game) { return read(game); }
+
+    public static double x() { return pos.x(); }
+
+    public static double z() { return pos.z(); }
+
+    // a place in the world as the picture has it, before the division
+    public static void project(double x, double y, double z, Vector4f into) {
+        into.set((float) (x - pos.x()), (float) (y - pos.y()), (float) (z - pos.z()), 1.0f);
+        view.transform(into);
+        projection.transform(into);
+    }
+
+    // how many degrees to the right of where the camera looks something lies that is so far off along the axes
+    public static float turn(double alongX, double alongZ) {
+        double right = alongX * view.m00() + alongZ * view.m20(), ahead = alongX * view.m20() - alongZ * view.m00();
+        return (float) Math.toDegrees(Math.atan2(right, ahead));
+    }
 
     static boolean read(Minecraft game) {
         var camera = game.gameRenderer.gameRenderState().levelRenderState.cameraRenderState;

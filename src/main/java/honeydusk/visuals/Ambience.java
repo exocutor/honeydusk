@@ -574,15 +574,16 @@ public final class Ambience {
             double top = looseTop(level, viewer, snow, x, z);
             if (Double.isNaN(top)) continue;
             double up = aloft ? 0.3 + RANDOM.nextDouble() * RANDOM.nextDouble() * (1.0 + storm * 4.0) : 0.0;
-            Drifts.add(x, top + up, z, aloft, snow, (aloft ? 0.34f : 0.2f) + storm * 0.2f + gust * 0.12f, Math.min(1.0f, 0.55f + storm * 0.4f), color);
+            Drifts.add(level, x, top + up, z, aloft, snow, (aloft ? 0.34f : 0.2f) + storm * 0.2f + gust * 0.12f, Math.min(1.0f, 0.55f + storm * 0.4f), color);
         }
         // snow snakes over the ground in low veils, bright ones and blue ones in turn
         for (int veil = snow ? (int) (storm * 4.0f + RANDOM.nextFloat()) : 0; veil > 0 && Decals.room(Decals.MOTE); veil--) {
             double x = viewer.getX() + (RANDOM.nextDouble() - 0.5) * 40.0 - windX * 5.0, z = viewer.getZ() + (RANDOM.nextDouble() - 0.5) * 40.0 - windZ * 5.0;
             double top = looseTop(level, viewer, true, x, z);
             if (Double.isNaN(top)) continue;
-            float tall = 0.35f + RANDOM.nextFloat() * 0.5f, pale = RANDOM.nextInt(3) == 0 ? 0.76f : 1.0f, speed = 0.16f + storm * 0.16f + RANDOM.nextFloat() * 0.06f;
-            Decals.bank(x, top + tall * 0.3, z, windX * speed, 0.001f, windZ * speed, 2.2f + RANDOM.nextFloat() * 3.4f, tall, 34 + RANDOM.nextInt(30), r * pale, g * (pale + 1.0f) * 0.5f, b,
+            float tall = 0.35f + RANDOM.nextFloat() * 0.5f, pale = RANDOM.nextInt(3) == 0 ? 0.76f : 1.0f, speed = 0.16f + storm * 0.16f + RANDOM.nextFloat() * 0.06f, wide = 2.2f + RANDOM.nextFloat() * 3.4f;
+            if (Decals.barred(level, x, top + tall * 0.3, z, windX, windZ, wide * 0.5f + speed * Decals.DIES, 1.9)) continue;
+            Decals.bank(x, top + tall * 0.3, z, windX * speed, 0.001f, windZ * speed, wide, tall, 34 + RANDOM.nextInt(30), r * pale, g * (pale + 1.0f) * 0.5f, b,
                     0.3f + 0.3f * Math.min(1.0f, storm));
         }
         if (storm > 0.35f && RANDOM.nextFloat() < storm * 0.6f && Decals.room(Decals.MOTE)) {

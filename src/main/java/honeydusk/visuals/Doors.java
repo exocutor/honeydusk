@@ -68,6 +68,8 @@ public final class Doors {
         return swing != null && !swing.released;
     }
 
+    public static boolean waitedFor(long section) { return URGENT.contains(section); }
+
     public static boolean urgent(long section) {
         return !URGENT.isEmpty() && URGENT.remove(section);
     }

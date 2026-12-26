@@ -132,7 +132,7 @@ public final class HoneyduskOptions {
     private static boolean KEEP_FRAMES = optional("keep-frames");
     private static int FRAME_GOAL = read("frame-goal", 60, 30, 240);
     private static boolean WORLD_SCALE = optional("world-scale");
-    private static int WORLD_SHARE = read("world-share", 85, 50, 95);
+    private static int WORLD_SHARE = read("world-share", 70, 50, 80);
     private static int SUN_SHADOW_STRENGTH = read("sun-shadow-strength", 100, 25, 200);
     // how many blocks around the camera the shadows reach
     private static int SUN_SHADOW_DISTANCE = read("sun-shadow-distance", 80, 48, 160);
@@ -176,6 +176,9 @@ public final class HoneyduskOptions {
     public static boolean groundOcclusion() { return terrainBatching() && GROUND_OCCLUSION; }
 
     public static boolean landSight() { return terrainBatching() && LAND_SIGHT && !PackState.drawing; }
+
+    // the picture of solid land that tells what is hidden
+    public static boolean cover() { return landSight(); }
 
     public static boolean creaturePace() { return CREATURE_PACE && !Platform.SODIUM && !PackState.drawing; }
 
@@ -414,7 +417,7 @@ public final class HoneyduskOptions {
 
     public static int frameGoal() { return Math.max(20, Math.min(500, FRAME_GOAL)); }
 
-    public static boolean worldScale() { return WORLD_SCALE && !IrisPacks.on(); }
+    public static boolean worldScale() { return WORLD_SCALE && heldBy("world-scale") == null; }
 
     // the part of the screen's width and height the world is drawn at, or may be drawn at least
     public static float worldShare() { return Math.max(0.5f, Math.min(1.0f, share(WORLD_SHARE))); }
@@ -479,7 +482,7 @@ public final class HoneyduskOptions {
 
     private static final java.util.Set<String> LAND = java.util.Set.of("terrain-batching", "face-culling", "leaf-culling", "detail-culling", "far-leaf-culling",
             "translucent-face-culling", "ground-occlusion", "creature-pace", "sun-shadows", "waving-plants", "waving-leaves", "waving-water", "lantern-sway",
-            "shore-lines", "water-murk", "land-sight");
+            "shore-lines", "water-murk", "land-sight", "world-scale");
     private static final java.util.Set<String> SHADED = java.util.Set.of("starry-sky", "aurora", "aurora-everywhere", "shooting-stars", "sky-glow", "morning-mist",
             "cloud-shadows", "cloud-stroke", "cloud-layers", "biome-atmosphere", "nether-mist", "end-nebula", "shaders", "world-scale");
 
@@ -489,9 +492,12 @@ public final class HoneyduskOptions {
             "colored-light", "sea-glow", "bloom", "light-shafts", "color-grading", "ambient-occlusion", "heat-haze", "underwater", "antialiasing",
             "depth-of-field", "lightning-flash", "slanted-rain", "fast-shaders");
 
-    // what a switch rests for however it is set: sodium, the pack that shades the world, or null
+    // what a switch rests for however it is set: what the game lacks, sodium, iris, the pack that shades the world, or null
     public static String heldBy(String key) {
+        String lacks = Lacks.of(key);
+        if (lacks != null) return lacks;
         if (Platform.SODIUM && LAND.contains(key)) return "sodium";
+        if (IrisPacks.INSTALLED && key.equals("world-scale")) return "iris";
         return IrisPacks.on() && SHADED.contains(key) || PackState.drawing && PAINTED.contains(key) ? "pack" : null;
     }
 
@@ -503,6 +509,7 @@ public final class HoneyduskOptions {
 
     // whether a switch or a number stands anywhere but where the mod sets it
     public static boolean moved(String key) {
+        if (Lacks.of(key) != null) return false;
         Object standard = STANDARD.get(key);
         if (standard instanceof Integer number) return number(key) != number;
         return standard instanceof Boolean on && get(key) != on;
@@ -535,6 +542,7 @@ public final class HoneyduskOptions {
     }
 
     public static void set(String key, boolean value) {
+        if (Lacks.of(key) != null) return;
         try {
             var field = field(key);
             if (field.getType() == boolean.class) field.setBoolean(null, value);

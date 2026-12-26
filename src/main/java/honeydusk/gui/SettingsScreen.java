@@ -1,8 +1,10 @@
 package honeydusk.gui;
 
 import honeydusk.HoneyduskOptions;
+import honeydusk.Lacks;
 import honeydusk.packs.ShaderPacks;
 import honeydusk.Words;
+import honeydusk.render.LandAgain;
 import honeydusk.render.Picture;
 import java.util.ArrayList;
 import java.util.List;
@@ -28,11 +30,11 @@ public final class SettingsScreen extends Screen {
     private static final int GROUND = 0xFF151B2B, CHECK = 0xFF182033, BLUE = 0xFF7CA8E6, HONEY = 0xFFFFC55C, HONEY_LIP = 0xFF96601E, ROSE = 0xFFEE9CA0, CREAM = 0xFFFFF3DA,
             INK = 0xFF2C1E3A, PALE = 0xFFE8F0FF, GROOVE = 0xFF5A4A70, ACCENT = 0xFFFFB84D, WARM = 0xFFD9892A,
             KNOB = 0xFFFFFFFF, ASLEEP = 0xFFB9A9BE, GOOD = 0xFF4FB866, WARN = 0xFFE0A030, BAD = 0xFFE0605A;
-    private static final int MARK = 7, CROSS = 8, SCREEN = 9, EXTRAS = 10, TUNING = 11, INTERFACE = 12, PILE = 13;
+    private static final int MARK = 7, CROSS = 8, SCREEN = 9, EXTRAS = 10, TUNING = 11, INTERFACE = 12, PILE = 13, GROWING = 14;
     // the numbers the game gives the two mouse buttons
     private static final int LEFT = InputConstants.MOUSE_BUTTON_LEFT, RIGHT = InputConstants.MOUSE_BUTTON_RIGHT;
     // how wide the sheet of drawings is, in pixels
-    private static final int SHEET = 224;
+    private static final int SHEET = 240;
 
     // the first page has the honey mark, those after it have the drawings of the sheet in their order
     // how many bands a card is cut into to bend as jelly
@@ -54,7 +56,7 @@ public final class SettingsScreen extends Screen {
 
     // each page's pastel and its drawing in the sheet
     private static final java.util.Map<String, int[]> DRESS = java.util.Map.ofEntries(java.util.Map.entry("home", new int[] {0xFFB69EEA, MARK}),
-            java.util.Map.entry("general", new int[] {0xFFF0D480, 0}), java.util.Map.entry("quality", new int[] {0xFFF6B68C, 1}), java.util.Map.entry("renderer", new int[] {0xFF88BAEE, 2}),
+            java.util.Map.entry("general", new int[] {0xFFF0D480, 0}), java.util.Map.entry("quality", new int[] {0xFFF6B68C, 1}), java.util.Map.entry("renderer", new int[] {0xFF88BAEE, 2}), java.util.Map.entry("upscaler", new int[] {0xFF7ECCC8, GROWING}),
             java.util.Map.entry("sky_and_weather", new int[] {0xFFB69EEA, 3}), java.util.Map.entry("shaders", new int[] {0xFFEE9CC4, 4}), java.util.Map.entry("packs", new int[] {0xFFA6B4F6, PILE}),
             java.util.Map.entry("light", new int[] {0xFFF0D480, 5}), java.util.Map.entry("nature", new int[] {0xFF96D6AC, 6}), java.util.Map.entry("interface", new int[] {0xFFF6B68C, INTERFACE}),
             java.util.Map.entry("extras", new int[] {0xFFEE9CC4, EXTRAS}), java.util.Map.entry("tuning", new int[] {0xFF7ECCC8, TUNING}));
@@ -66,8 +68,8 @@ public final class SettingsScreen extends Screen {
     // some of the game's own options under one heading
     private record Shelf(String group, List<OptionInstance<?>> options) {}
 
-    // the names of the first page, of the page of Honeydusk's numbers and of the one for shader packs
-    private static final String HOME = "home", NUMBERS = "tuning", PACKS = "packs";
+    // the names of the first page, of the page of Honeydusk's numbers, of the one for shader packs and of the upscaler's
+    private static final String HOME = "home", NUMBERS = "tuning", PACKS = "packs", UPSCALER = "upscaler";
 
     private abstract class Row {
         // where the row lies in the list and how tall it is, set as the page is laid out
@@ -86,6 +88,15 @@ public final class SettingsScreen extends Screen {
 
         // whether it is there to be pressed
         boolean answers() { return true; }
+
+        // what the game lacks for it, in words that stand on it, or null. it can be looked at then but not switched
+        String lacks() { return null; }
+
+        // what it would do more with, in words that stand on it while it works, or null
+        String partly() { return null; }
+
+        // whether a press or a key does anything to it
+        final boolean turns() { return answers() && lacks() == null; }
 
         // whether a card spans more than one column and tells about itself beside its picture, and whether all it has to tell found room there
         boolean broad, told;
@@ -198,6 +209,9 @@ public final class SettingsScreen extends Screen {
 
         boolean lit() { return true; }
 
+        // whether its card stands in full colour
+        boolean bright() { return lit(); }
+
         // what is drawn at the row's end needs so much room
         int box() { return 0; }
 
@@ -221,7 +235,8 @@ public final class SettingsScreen extends Screen {
     // Honeydusk's pages: each its name, then the switches that stand on it
     private static final String[][] SHELVES = {
             {"renderer", "terrain-batching", "face-culling", "leaf-culling", "far-leaf-culling", "detail-culling", "ground-occlusion", "land-sight", "translucent-face-culling",
-                    "creature-pace", "quick-response", "even-frames", "keep-frames", "world-scale", "menu-panorama"},
+                    "creature-pace", "quick-response", "even-frames", "keep-frames", "menu-panorama"},
+            {UPSCALER, "world-scale"},
             {"sky_and_weather", "cloud-layers", "cloud-stroke", "cloud-shadows", "sky-glow", "starry-sky", "shooting-stars", "aurora", "aurora-everywhere", "end-nebula",
                     "morning-mist", "slanted-rain", "lightning-flash", "sandstorms"},
             {"shaders", "shaders", "fast-shaders", "sun-shadows", "bloom", "light-shafts", "ambient-occlusion", "color-grading", "underwater", "heat-haze", "antialiasing", "depth-of-field"},
@@ -238,7 +253,7 @@ public final class SettingsScreen extends Screen {
 
     // the groups, in the order they are listed, a page shows those it has switches of
     private static final List<Group> GROUPS = List.of(
-            new Group(FRAME_RATE, List.of("keep-frames", "world-scale", "quick-response", "even-frames")),
+            new Group(FRAME_RATE, List.of("keep-frames", "quick-response", "even-frames")),
             new Group("base", List.of("terrain-batching")),
             new Group("culling", List.of("face-culling", "leaf-culling", "far-leaf-culling", "detail-culling", "ground-occlusion", "land-sight", "translucent-face-culling")),
             new Group("creatures", List.of("creature-pace")),
@@ -335,7 +350,7 @@ public final class SettingsScreen extends Screen {
         void count() {
             on = all = 0;
             for (var row : under) {
-                if (!(row instanceof SwitchRow) || row.value() != null || row.home == packsAt && packsAt > 0) continue;
+                if (!(row instanceof SwitchRow) || row.value() != null || row.lacks() != null || row.home == packsAt && packsAt > 0) continue;
                 all++;
                 if (row.lit()) on++;
             }
@@ -391,12 +406,24 @@ public final class SettingsScreen extends Screen {
 
         @Override String id() { return each.key; }
 
+        @Override String lacks() {
+            String lacks = Lacks.of(each.key);
+            return lacks == null ? null : Words.say("honeydusk.lacks." + lacks);
+        }
+
+        @Override String partly() {
+            String lacks = Lacks.partly(each.key);
+            return lacks == null ? null : Words.say("honeydusk.partly." + lacks);
+        }
+
         @Override String waits() { return waitsFor(each.key, SWEET.contains(pages.get(home).name)); }
 
         @Override String name() { return Words.say("honeydusk.option." + each.key); }
 
         @Override String about() {
             String text = Words.say("honeydusk.option." + each.key + ".about");
+            String lacks = waiting() == null ? Lacks.partly(each.key) : null;
+            if (lacks != null) text += " " + Words.say("honeydusk.partly." + lacks + ".about");
             return each.key.equals("photo-mode") ? text.formatted(honeydusk.Keys.photoKey()) : text;
         }
 
@@ -406,7 +433,7 @@ public final class SettingsScreen extends Screen {
 
         @Override Takes takes() { return each.takes; }
 
-        @Override boolean lit() { return CHOICES.containsKey(each.key) || HoneyduskOptions.get(each.key); }
+        @Override boolean lit() { return Lacks.of(each.key) == null && (CHOICES.containsKey(each.key) || HoneyduskOptions.get(each.key)); }
 
         @Override String value() { return !CHOICES.containsKey(each.key) ? null
                     : (each.key.equals("chat-style") || each.key.equals("pointer-style") || each.key.equals("tab-heads")) ? Words.say("honeydusk.option." + each.key + "." + HoneyduskOptions.number(each.key)) : HoneyduskOptions.number(each.key) + "×"; }
@@ -602,7 +629,7 @@ public final class SettingsScreen extends Screen {
     // Honeydusk's numbers, in the order the page of numbers lists them
     private static final List<Tune> TUNES = List.of(
             new Tune(THIS_PC, "frame-goal", 5, ""),
-            new Tune(THIS_PC, "world-share", 5, "%"),
+            new Tune(UPSCALER, "world-share", 10, "%"),
             new Tune("clouds", "cloud-count", 1, ""),
             new Tune("clouds", "cloud-speed", 25, "%"),
             new Tune("clouds", "cloud-shadow-strength", 25, "%"),
@@ -685,6 +712,7 @@ public final class SettingsScreen extends Screen {
             if (noted != this) remember(kept(List.of(tune.key)), false);
             if (grabbed == this) noted = this;
             HoneyduskOptions.number(tune.key, number);
+            noteChange(tune.key);
         }
 
         void standard() {
@@ -720,14 +748,16 @@ public final class SettingsScreen extends Screen {
         }
     }
 
-    // a button that opens something in the world, so it rests while there is none
+    // a button that opens something in the world, so it rests while there is none. it stands in a plain row or, with a picture, as a card
     private final class PressRow extends Row {
         private final String what;
+        private final boolean card;
         private final Runnable does;
 
-        PressRow(String what, int home, Runnable does) {
+        PressRow(String what, int home, boolean card, Runnable does) {
             super(home);
             this.what = what;
+            this.card = card;
             this.does = does;
         }
 
@@ -739,13 +769,25 @@ public final class SettingsScreen extends Screen {
 
         @Override boolean lit() { return minecraft.level != null; }
 
+        @Override boolean bright() { return true; }
+
+        @Override String picture() { return card ? what : null; }
+
+        @Override String value() { return card ? says() : null; }
+
+        // what a press does now
+        private String says() {
+            boolean runs = what.equals("frames") && honeydusk.burden.Burden.on();
+            return Words.say(!lit() ? "honeydusk.screen.in_a_world" : runs ? "honeydusk.screen.stop" : "honeydusk.screen.start");
+        }
+
         @Override int box() { return written(Words.say("honeydusk.screen.start")) + 16; }
 
         @Override int controlWidth() { return Math.max(control, box()); }
 
         @Override void drawControl(GuiGraphicsExtractor graphics, int left, int middle, int right, boolean hovered, float seconds) {
             boolean live = lit(), over = hovered && live;
-            String text = Words.say(live ? "honeydusk.screen.start" : "honeydusk.screen.in_a_world");
+            String text = says();
             left = right - controlWidth();
             Plate.tinted(graphics, left, middle - 8, right, middle + 6, over ? HONEY : mix(tint(), KNOB, 0.7f), over ? HONEY_LIP : darker(tint(), 0.35f), 1);
             write(graphics, text, (left + right - written(text)) / 2, middle - 4, live ? INK : mix(INK, tint(), 0.4f));
@@ -936,6 +978,90 @@ public final class SettingsScreen extends Screen {
         }
     }
 
+    // ---- the upscaler
+
+    // the sizes the world can be drawn at, in hundredths of the screen's width and height, the largest first
+    private static final int[] SHARES = {80, 70, 60, 50};
+
+    private final class ShareRow extends Row {
+        private final int share;
+
+        ShareRow(int share, int home) {
+            super(home);
+            this.share = share;
+        }
+
+        @Override String id() { return "share " + share; }
+
+        @Override String name() { return Words.say("honeydusk.share." + share); }
+
+        @Override String about() { return Words.say("honeydusk.share." + share + ".about").formatted(Math.round(100.0f - share * share / 100.0f)); }
+
+        @Override String waits() { return HoneyduskOptions.heldBy("world-scale"); }
+
+        // the size in pixels, as the world is drawn in this window
+        String pixels() {
+            var window = minecraft.getWindow();
+            return Math.max(16, Math.round(window.getWidth() * share / 100.0f)) + " × " + Math.max(16, Math.round(window.getHeight() * share / 100.0f));
+        }
+
+        @Override boolean lit() { return HoneyduskOptions.get("world-scale") && HoneyduskOptions.number("world-share") == share; }
+
+        @Override void drawControl(GuiGraphicsExtractor graphics, int left, int middle, int right, boolean hovered, float seconds) {}
+
+        // a size that is picked is used at once
+        @Override void click(double across, int button) {
+            if (lit()) {
+                Sounds.end();
+                return;
+            }
+            remember(kept(List.of("world-scale", "world-share")), false);
+            HoneyduskOptions.number("world-share", share);
+            if (!HoneyduskOptions.get("world-scale")) HoneyduskOptions.set("world-scale", true);
+            Sounds.step((80 - share) / 30.0f);
+            burst(listLeft() + this.right - 16.0f, listTop() + top - scroll + height / 2.0f, HONEY);
+        }
+    }
+
+    private void upscaler(int index) {
+        under(head(UPSCALER, index), new SwitchRow(pages.get(index).switches.get(0), index));
+        var header = head("world_size", index);
+        for (var row : shares(index)) under(header, row);
+        if (HoneyduskOptions.get("keep-frames")) header.notes.add(new NoteRow("kept", null, null, pages.get(index).tint, -1, index, Words.say("honeydusk.share.kept")));
+        rows.addAll(header.notes);
+        under(head("start_over", index), new ResetRow("reset-page", List.of("world-scale", "world-share"), index));
+    }
+
+    private List<Row> shares(int index) {
+        var found = new ArrayList<Row>();
+        for (int share : SHARES) found.add(new ShareRow(share, index));
+        return found;
+    }
+
+    private void shareFace(GuiGraphicsExtractor graphics, ShareRow row, int left, int y, int right, int bottom, int lip, float arrived, float seconds) {
+        spring(row, row.lit() ? 1.0f : 0.0f, seconds);
+        float worn = Math.max(0.0f, Math.min(1.0f, row.slid));
+        int tint = row.tint(), middle = (y + bottom - 2) / 2, ink = risen(mix(INK, tint, 0.35f * Math.max(0.0f, row.asleep)), arrived);
+        rising(graphics, left, y, right, bottom - 2, mix(mix(mix(tint, KNOB, 0.45f), HONEY, worn), KNOB, 0.3f * row.lifted), mix(darker(tint, 0.45f), HONEY_LIP, worn), lip, arrived);
+        // the screen as a frame, and in it the picture of the world at its own size
+        int from = left + 5, top = middle - 8, wide = Math.round(20 * row.share / 100.0f), tall = Math.round(12 * row.share / 100.0f);
+        graphics.fill(from, top + 1, from + 24, top + 15, ink);
+        graphics.fill(from + 1, top + 2, from + 23, top + 14, risen(mix(tint, KNOB, 0.75f), arrived));
+        graphics.fill(from + 2, top + 13 - tall, from + 2 + wide, top + 13, risen(mix(darker(tint, 0.35f), HONEY_LIP, worn), arrived));
+        write(graphics, row.name(), left + 35, middle - 4, ink);
+        // the pixels are told where the name leaves room for them
+        String percent = row.share + "%", pixels = row.pixels();
+        int end = right - 24, room = end - left - 35 - written(row.name()) - 12;
+        String told = written(pixels) + 8 + written(percent) <= room ? pixels : "";
+        int soft = risen(mix(mix(darker(tint, 0.62f), INK, 0.35f), INK, worn), arrived);
+        write(graphics, percent, end - written(percent), middle - 4, ink);
+        if (!told.isEmpty()) write(graphics, told, end - written("80%") - 8 - written(told), middle - 4, soft);
+        if (arrived < 0.6f || worn < 0.05f) return;
+        int size = Math.round(14.0f * overshoot(worn)), x = right - 12 - size / 2, at = middle - size / 2;
+        Plate.tinted(graphics, x, at, x + size, at + size, mix(HONEY, KNOB, 0.55f), HONEY_LIP, 1);
+        if (size >= 12) tick(graphics, x + 3, at + 2);
+    }
+
     // ---- shader packs
 
     // what the packs' page was laid out from: whether packs run, those in the folder and the one that is worn
@@ -1047,7 +1173,7 @@ public final class SettingsScreen extends Screen {
         scroll = stood;
         scrollGoal = kept;
         if (held == null) return;
-        for (var row : rows) if (row.answers() && (keyedRow == null || row.id().equals(held))) keyedRow = row;
+        for (var row : rows) if (row.turns() && (keyedRow == null || row.id().equals(held))) keyedRow = row;
         if (keyedRow != null) keyed = Held.LIST;
     }
 
@@ -1238,12 +1364,12 @@ public final class SettingsScreen extends Screen {
                 toggle("far-leaf-culling", Cost.NONE, Takes.NOTHING),
                 toggle("detail-culling", Cost.NONE, Takes.NOTHING),
                 toggle("ground-occlusion", Cost.NONE, Takes.NOTHING),
-                toggle("land-sight", Cost.NONE, Takes.NOTHING),
+                toggle("land-sight", Cost.NONE, Takes.LAND),
                 toggle("creature-pace", Cost.NONE, Takes.NOTHING),
                 toggle("quick-response", Cost.LOW, Takes.NOTHING),
                 toggle("even-frames", Cost.NONE, Takes.NOTHING),
                 toggle("keep-frames", Cost.NONE, Takes.NOTHING),
-                toggle("world-scale", Cost.NONE, Takes.NOTHING),
+                toggle("world-scale", null, Takes.NOTHING),
                 toggle("skin-layers", Cost.LOW, Takes.NOTHING),
                 toggle("flowing-cape", Cost.NONE, Takes.NOTHING),
                 toggle("lid-swing", Cost.NONE, Takes.NOTHING),
@@ -1366,7 +1492,7 @@ public final class SettingsScreen extends Screen {
             java.util.Map.entry("item-play", "gui/ItemPlay"), java.util.Map.entry("chat-arrival", "visuals/ChatArrival"), java.util.Map.entry("chat-style", "visuals/ChatArrival"),
             java.util.Map.entry("chat-sound", "visuals/ChatArrival"),
             java.util.Map.entry("pointer-theme", "gui/Pointers"), java.util.Map.entry("pointer-style", "gui/Pointers"),
-            java.util.Map.entry("pointer-trail", "gui/Pointers"), java.util.Map.entry("pointer-sound", "gui/Pointers"), java.util.Map.entry("land-sight", "render/LandPasses"));
+            java.util.Map.entry("pointer-trail", "gui/Pointers"), java.util.Map.entry("pointer-sound", "gui/Pointers"));
 
     private static boolean built(String key) {
         String needed = NEEDS.get(key);
@@ -1446,12 +1572,19 @@ public final class SettingsScreen extends Screen {
             for (int look = 0; look < LOOKS.length; look++) under(looks, new LookRow(look));
             var brought = head("brought", page);
             for (int index = 0; index < pages.size(); index++) {
-                if (pages.get(index).switches != null) for (var each : pages.get(index).switches) if (FRESH.contains(each.key)) under(brought, new SwitchRow(each, index));
+                var known = pages.get(index).switches;
+                if (known == null) continue;
+                if (forThisPc(known)) under(brought, new PressRow("frames", index, true, this::watchFrames));
+                for (var each : known) if (FRESH.contains(each.key)) under(brought, new SwitchRow(each, index));
             }
             return;
         }
         if (shown.name.equals(PACKS)) {
             packs(page);
+            return;
+        }
+        if (shown.name.equals(UPSCALER)) {
+            upscaler(page);
             return;
         }
         if (shown.options != null) {
@@ -1494,8 +1627,11 @@ public final class SettingsScreen extends Screen {
     }
 
     private List<Row> presses(int home) {
-        return List.of(new PressRow("measure", home, () -> measure(false)), new PressRow("pick-look", home, () -> measure(true)));
+        return List.of(new PressRow("measure", home, false, () -> measure(false)), new PressRow("pick-look", home, false, () -> measure(true)), new PressRow("frames", home, false, this::watchFrames));
     }
+
+    // whether the buttons for this PC stand on the page with these switches
+    private static boolean forThisPc(List<Switch> switches) { return switches.stream().anyMatch(each -> each.key.equals("keep-frames")); }
 
     private void thisPc(HeaderRow header) {
         for (var row : presses(page)) under(header, row);
@@ -1504,6 +1640,14 @@ public final class SettingsScreen extends Screen {
 
     private List<Row> resets(int home) {
         return List.of(new ResetRow("reset-numbers", TUNES.stream().map(Tune::key).toList(), home), new ResetRow("reset", HoneyduskOptions.keys(), home));
+    }
+
+    // back into the world with the view of what eats frames on, or off again
+    private void watchFrames() {
+        honeydusk.burden.Burden.show(!honeydusk.burden.Burden.on());
+        if (!honeydusk.burden.Burden.on()) return;
+        finish();
+        minecraft.gui.setScreen(null);
     }
 
     private void measure(boolean picks) {
@@ -1551,12 +1695,13 @@ public final class SettingsScreen extends Screen {
             }
             found.add(new DoorRow("packs-page", () -> showPage(index), index));
         } else if (shown.switches != null) for (var each : shown.switches) found.add(new SwitchRow(each, index));
+        if (shown.name.equals(UPSCALER)) answering("honeydusk.group.world_size", index, shares(index));
         if (shown.name.equals(NUMBERS)) {
             for (var tune : TUNES) found.add(new TuneRow(tune, index));
             found.addAll(resets(index));
         }
         // buttons do not stand among cards, so those for this PC have a heading of their own
-        if (shown.switches != null && shown.switches.stream().anyMatch(each -> each.key.equals("keep-frames"))) answering("honeydusk.group." + THIS_PC, index, presses(index));
+        if (shown.switches != null && forThisPc(shown.switches)) answering("honeydusk.group." + THIS_PC, index, presses(index));
         answering("honeydusk.page." + shown.name, index, found);
     }
 
@@ -1572,7 +1717,7 @@ public final class SettingsScreen extends Screen {
         String key = row instanceof SwitchRow || row instanceof TuneRow || row instanceof PressRow || row instanceof ResetRow ? row.id() : "";
         String group = row instanceof TuneRow known ? Words.say("honeydusk.group." + known.tune.group) : row instanceof LookRow ? Words.say("honeydusk.group.looks")
                 : row instanceof PressRow ? Words.say("honeydusk.group." + THIS_PC) : row instanceof ResetRow ? Words.say("honeydusk.group.start_over") + " " + Words.say("honeydusk.screen.reset")
-                : row.home == packsAt ? Words.say("honeydusk.page.packs") : "";
+                : row.home == packsAt ? Words.say("honeydusk.page.packs") : pages.get(row.home).name.equals(UPSCALER) ? Words.say("honeydusk.page.upscaler") : "";
         for (var each : GROUPS) if (each.keys.contains(key)) group = Words.say("honeydusk.group." + each.name);
         String all = plainly(row.name() + " " + key.replace('-', ' ') + " " + group + " " + row.about());
         for (String word : plainly(sought).split(" +")) if (!word.isEmpty() && !all.contains(word)) return false;
@@ -1809,7 +1954,7 @@ public final class SettingsScreen extends Screen {
     }
 
     private void noteChange(String key) {
-        if (key.equals("visuals")) noteChange(Takes.LAND);
+        if (key.equals("visuals") || key.equals("lamp-strength") && !HoneyduskOptions.shaders()) noteChange(Takes.LAND);
         for (var each : pages) if (each.switches != null) for (var known : each.switches) if (known.key.equals(key)) noteChange(known.takes);
     }
 
@@ -2121,7 +2266,7 @@ public final class SettingsScreen extends Screen {
     private int halfGap() { return height < 400 ? 24 : low() ? 28 : 36; }
 
     // the page for shader packs has a second line, which says that they are unstable
-    private int pageTall(int index) { return index == packsAt && index > 0 && !TOO_OLD && navWidth() > 30 ? 31 : 19; }
+    private int pageTall(int index) { return index == packsAt && index > 0 && !TOO_OLD && navWidth() > 30 && height >= 384 ? 31 : 19; }
 
     private int pageTop(int index) {
         if (index == 0) return listTop() - (low() ? 2 : 0);
@@ -2310,7 +2455,10 @@ public final class SettingsScreen extends Screen {
         lookWorn = -1;
         for (int look = 0; look < LOOKS.length && lookWorn < 0; look++) {
             boolean worn = true;
-            for (String set : LOOK_SETS[look]) worn &= HoneyduskOptions.get(set.substring(0, set.indexOf('='))) == set.endsWith("=true");
+            for (String set : LOOK_SETS[look]) {
+                String key = set.substring(0, set.indexOf('='));
+                worn &= Lacks.of(key) != null || HoneyduskOptions.get(key) == set.endsWith("=true");
+            }
             if (worn) lookWorn = look;
         }
         return lookWorn;
@@ -2356,7 +2504,7 @@ public final class SettingsScreen extends Screen {
             if (pages.get(index).switches == null || index == packsAt && index > 0) continue;
             int on = 0, all = 0;
             for (var each : pages.get(index).switches) {
-                if (CHOICES.containsKey(each.key)) continue;
+                if (CHOICES.containsKey(each.key) || Lacks.of(each.key) != null) continue;
                 all++;
                 if (HoneyduskOptions.get(each.key)) on++;
             }
@@ -2539,6 +2687,17 @@ public final class SettingsScreen extends Screen {
                 pose.rotate((float) Math.sin(time * 2.7f) * 0.3f);
                 pose.translate(6.5f, -5.5f);
                 layer(graphics, sheet, which, 0, color);
+            }
+            case GROWING -> {
+                // the picture grows until it fills the corners, which give way a little
+                float part = time * 0.8f - (float) Math.floor(time * 0.8f), grown = alive ? overshoot(Math.min(1.0f, part / 0.5f)) : 1.0f, wide = alive ? 1.0f + 0.07f * grown : 1.0f;
+                pose.pushMatrix();
+                pose.scale(wide, wide);
+                layer(graphics, sheet, which, 0, color);
+                pose.popMatrix();
+                float size = alive ? 0.5f + 0.5f * grown : 1.0f;
+                pose.scale(size, size);
+                layer(graphics, sheet, which, 1, color);
             }
             case PILE -> {
                 // the pile sinks and springs back, and a star flares over it
@@ -2785,7 +2944,7 @@ public final class SettingsScreen extends Screen {
             plain = false;
             if (keyed == Held.PAGES && index == page) ring(graphics, x0 - 2, y - 2, x1 + 2, pageBottom + 4, KNOB);
             if (sleeps && (open || pointed)) snore(graphics, x0 + 14, y + 4, KNOB);
-            if (index == packsAt && index > 0 && !named && !sleeps || fresh(index)) {
+            if (index == packsAt && index > 0 && pageTall(index) == 19 && !sleeps || fresh(index)) {
                 // a page with something this version brought carries a small rose bead at its corner
                 graphics.fill(x1 - 5, y - 2, x1 + 1, y + 4, darker(ROSE, 0.5f));
                 graphics.fill(x1 - 4, y - 1, x1, y + 3, ROSE);
@@ -2816,7 +2975,7 @@ public final class SettingsScreen extends Screen {
         int listLeft = listLeft(), listTop = listTop(), listRight = listRight(), listBottom = listBottom();
         boolean overBar = barHeld >= 0.0f || overBar(mouseX, mouseY);
         var hovered = grabbed != null ? grabbed : keyed != Held.NOTHING ? keyedRow : barHeld >= 0.0f ? null : rowAt(mouseX, mouseY);
-        if (hovered != null && keyed == Held.NOTHING) graphics.requestCursor(CursorTypes.POINTING_HAND);
+        if (hovered != null && hovered.turns() && keyed == Held.NOTHING) graphics.requestCursor(CursorTypes.POINTING_HAND);
         else if (overBar && keyed == Held.NOTHING) graphics.requestCursor(CursorTypes.RESIZE_NS);
         if (hovered != shownRow) {
             shownRow = hovered;
@@ -2851,7 +3010,7 @@ public final class SettingsScreen extends Screen {
             row.asleep = row.asleep < 0.0f ? rest : row.asleep + (rest - row.asleep) * (1.0f - (float) Math.exp(-seconds * 12.0f));
             // a plate comes up under the pointer and goes down under a press
             boolean pressed = row == grabbed && pulledMost < 5.0f;
-            row.lift.move(row != hovered ? 0.0f : pressed ? -0.5f : 1.0f, seconds, 460.0f, 24.0f);
+            row.lift.move(row != hovered || !row.turns() ? 0.0f : pressed ? -0.5f : 1.0f, seconds, 460.0f, 24.0f);
             row.squash.move(0.0f, seconds, 620.0f, 13.0f);
             row.lifted = Math.max(0.0f, Math.min(1.0f, row.lift.at));
             int up = Math.max(-1, Math.min(3, Math.round(row.lift.at * 2.0f)));
@@ -2872,6 +3031,11 @@ public final class SettingsScreen extends Screen {
             bottom = y + row.height;
             if (row instanceof PackRow pack) {
                 packFace(graphics, pack, left, y, right, bottom, 2 + up, arrived, row == hovered, seconds);
+                if (ringed) ring(graphics, left - 2, y - 2, right + 2, bottom + 2 + up, KNOB);
+                continue;
+            }
+            if (row instanceof ShareRow share) {
+                shareFace(graphics, share, left, y, right, bottom, 2 + up, arrived, seconds);
                 if (ringed) ring(graphics, left - 2, y - 2, right + 2, bottom + 2 + up, KNOB);
                 continue;
             }
@@ -2957,7 +3121,7 @@ public final class SettingsScreen extends Screen {
     private void card(GuiGraphicsExtractor graphics, Row row, int left, int right, int y, int lip, int tint, float arrived, float popped, boolean hovered, boolean ringed, float seconds) {
         var pose = graphics.pose();
         int plateBottom = y + row.height - 2;
-        spring(row, row.lit() ? 1.0f : 0.0f, seconds);
+        spring(row, row.bright() ? 1.0f : 0.0f, seconds);
         float middleX = (left + right) / 2.0f, middleY = (y + plateBottom) / 2.0f;
         float size = 0.5f + 0.5f * popped, flat = row.squash.at * 0.11f, turn = row.lift.speed * 0.0022f + row.squash.speed * 0.0012f;
         // what is left of a wobble too small to see is dropped, so a card at rest stands on whole pixels
@@ -3042,10 +3206,12 @@ public final class SettingsScreen extends Screen {
             float on = Math.max(0.0f, Math.min(1.0f, row.slid));
             // what waits for another switch keeps its place but not its honey
             int pale = mix(tint, KNOB, 0.35f), paleLip = darker(tint, 0.45f);
-            float honey = (value == null ? on : 1.0f) * (1.0f - row.asleep);
+            boolean rests = row instanceof PressRow && !row.lit();
+            float honey = (value == null ? on : rests ? 0.0f : 1.0f) * (1.0f - row.asleep);
             Plate.tinted(graphics, tagLeft, tagTop, tagRight, tagTop + 14, mix(pale, HONEY, honey), mix(paleLip, HONEY_LIP, honey), 1);
-            if (value == null) lever(graphics, tagLeft + 3, tagTop + 7, row.slid, row.sliding, hovered, row.asleep);
-            else write(graphics, value, (tagLeft + tagRight - written(value)) / 2, tagTop + 3, INK);
+            if (row.lacks() != null) padlock(graphics, (tagLeft + tagRight) / 2, tagTop + 7, darker(tint, 0.6f));
+            else if (value == null) lever(graphics, tagLeft + 3, tagTop + 7, row.slid, row.sliding, hovered, row.asleep);
+            else write(graphics, value, (tagLeft + tagRight - written(value)) / 2, tagTop + 3, rests ? mix(INK, pale, 0.25f) : INK);
             if (page != 0 && FRESH.contains(row.picture()) || seeking() && FRESH.contains(row.picture())) {
                 String fresh = Words.say("honeydusk.screen.fresh");
                 Plate.tinted(graphics, pictureLeft + 3, pictureTop + 3, pictureLeft + 11 + written(fresh), pictureTop + 17, ROSE, darker(ROSE, 0.45f), 1);
@@ -3056,7 +3222,9 @@ public final class SettingsScreen extends Screen {
                 burst(tagLeft + 21, tagTop + 7, tint);
             }
         }
-        int ink = risen(row.lit() && row.asleep < 0.5f ? INK : mix(INK, tint, 0.25f), arrived);
+        String note = row.lacks() != null ? row.lacks() : row.waiting() == null ? row.partly() : null;
+        if (note != null) noted(graphics, note, pictureLeft, pictureRight, pictureTop + 19, pictureBottom, tint, arrived);
+        int ink = risen(row.bright() && row.asleep < 0.5f ? INK : mix(INK, tint, 0.25f), arrived);
         if (row.broad) {
             beside(graphics, row, pictureRight + 8, right - 5, y + 5, plateBottom - 3, tint, ink, arrived);
             return;
@@ -3064,12 +3232,30 @@ public final class SettingsScreen extends Screen {
         for (int line = 0; line < Math.min(2, row.lines.size()); line++) write(graphics, row.lines.get(line), pictureLeft + 1, pictureBottom + 4 + line * 10, ink);
     }
 
+    // what the game lacks for a switch, on a plate over the foot of its picture
+    private void noted(GuiGraphicsExtractor graphics, String words, int left, int right, int top, int bottom, int tint, float arrived) {
+        var lines = Type.BODY.wrap(words, right - left - 16);
+        // on a small picture only as many whole sentences stand as have room
+        for (int end = words.lastIndexOf(". "); end > 0 && lines.size() * 10 + 12 > bottom - top; end = words.lastIndexOf(". ")) lines = Type.BODY.wrap(words = words.substring(0, end), right - left - 16);
+        int tall = lines.size() * 10 + 7, from = Math.max(top, bottom - tall - 5);
+        Plate.tinted(graphics, left + 3, from, right - 3, from + tall, risen(mix(tint, KNOB, 0.45f), arrived), risen(darker(tint, 0.45f), arrived), 2);
+        for (int line = 0; line < lines.size(); line++) write(graphics, lines.get(line), (left + right - written(lines.get(line))) / 2, from + 4 + line * 10, risen(INK, arrived));
+    }
+
+    private static void padlock(GuiGraphicsExtractor graphics, int middle, int y, int color) {
+        graphics.fill(middle - 3, y - 5, middle + 3, y - 4, color);
+        graphics.fill(middle - 4, y - 4, middle - 2, y - 1, color);
+        graphics.fill(middle + 2, y - 4, middle + 4, y - 1, color);
+        graphics.fill(middle - 5, y - 1, middle + 5, y + 5, color);
+        graphics.fill(middle - 1, y + 1, middle + 1, y + 3, KNOB);
+    }
+
     private int pointerX;
 
     // where the line in a card's picture is to stand: under the pointer, at one side right after a press, and running slowly to and fro where no pointer says
     private float parted(Row row, int left, int wide) {
         if (row.pressedAt != Integer.MIN_VALUE && Math.abs(pointerX - row.pressedAt) > 3) row.pressedAt = Integer.MIN_VALUE;
-        if (row.pressedAt != Integer.MIN_VALUE) return row.lit() ? 0.0f : 1.0f;
+        if (row.pressedAt != Integer.MIN_VALUE) return row.bright() ? 0.0f : 1.0f;
         if (keyed == Held.NOTHING && pointerX >= left - 3 && pointerX <= left + wide + 3) return Math.max(0.0f, Math.min(1.0f, (pointerX - left) / (float) wide));
         return 0.5f - 0.36f * (float) Math.sin(shownFor * 1.5f);
     }
@@ -3179,9 +3365,10 @@ public final class SettingsScreen extends Screen {
     // what keeps a row's switch from showing, in words, or null
     private static String needs(Row row) {
         String waits = row.waiting();
-        if (waits == null) return null;
+        // what the game lacks stands on the row itself
+        if (waits == null || row.lacks() != null) return null;
         if (waits.equals("fast-shaders")) return Words.say("honeydusk.screen.rests");
-        if (waits.equals("sodium") || waits.equals("pack")) return Words.say("honeydusk.screen.rests_" + waits);
+        if (waits.equals("sodium") || waits.equals("iris") || waits.equals("pack")) return Words.say("honeydusk.screen.rests_" + waits);
         return Words.say("honeydusk.screen.waits") + " " + (waits.equals("visuals") ? Words.say("honeydusk.screen.visuals") : Words.say("honeydusk.option." + waits));
     }
 
@@ -3212,7 +3399,7 @@ public final class SettingsScreen extends Screen {
         boolean apart = cost != null && costWide + takesWide > room;
         String about = row.about().isEmpty() ? Words.say("honeydusk.screen.one_of_the_games_own_options") : row.about();
         var told = Type.BODY.wrap(about, room);
-        String[] hints = pictured ? new String[] {"click", "pull"} : new String[0];
+        String[] hints = !pictured || !row.turns() ? new String[0] : door ? new String[] {"pull"} : new String[] {"click", "pull"};
         int hinted = 0;
         for (String hint : hints) hinted += written(Words.say("honeydusk.hint." + hint + ".key")) + 16 + written(Words.say("honeydusk.hint." + hint)) + 12;
         // the hints share a line where it holds them, else each has its own
@@ -3338,6 +3525,7 @@ public final class SettingsScreen extends Screen {
         }
         var row = rowAt(x, y);
         if (row == null) return super.mouseClicked(event, doubled);
+        if (!row.turns()) return true;
         grabbed = row;
         grabX = x;
         grabY = y;
@@ -3477,7 +3665,7 @@ public final class SettingsScreen extends Screen {
             int way = event.hasShiftDown() ? 2 : 1, at = keyed == Held.LIST ? 1 : keyed == Held.HEAD ? 2 : keyed == Held.PAGES ? 0 : way == 1 ? 2 : 0;
             var parts = new Held[] {Held.PAGES, Held.LIST, Held.HEAD};
             int next = (at + way) % 3;
-            if (parts[next] == Held.LIST && rows.stream().noneMatch(Row::answers)) next = (next + way) % 3;
+            if (parts[next] == Held.LIST && rows.stream().noneMatch(Row::turns)) next = (next + way) % 3;
             take(parts[next]);
             return true;
         }
@@ -3511,7 +3699,7 @@ public final class SettingsScreen extends Screen {
         if (part != Held.LIST) return;
         // the first row that is in sight
         layOut();
-        for (var row : rows) if (keyedRow == null && row.answers() && row.top + row.height / 2 >= scrollGoal) keyedRow = row;
+        for (var row : rows) if (keyedRow == null && row.turns() && row.top + row.height / 2 >= scrollGoal) keyedRow = row;
         if (keyedRow == null) keyed = Held.PAGES;
         else show(keyedRow);
     }
@@ -3564,7 +3752,7 @@ public final class SettingsScreen extends Screen {
         Row best = null;
         float least = Float.MAX_VALUE, x = (from.left + from.right) / 2.0f, y = from.top + from.height / 2.0f;
         for (var row : rows) {
-            if (row == from || !row.answers()) continue;
+            if (row == from || !row.turns()) continue;
             float dx = (row.left + row.right) / 2.0f - x, dy = row.top + row.height / 2.0f - y;
             if (across != 0 ? dx * across <= 1.0f || Math.abs(dy) > from.height / 2.0f : dy * along <= from.height / 2.0f) continue;
             float far = across != 0 ? Math.abs(dx) : Math.abs(dy) * 8.0f + Math.abs(dx);
@@ -3592,7 +3780,7 @@ public final class SettingsScreen extends Screen {
         HoneyduskOptions.save();
         minecraft.options.save();
         if (shadersChanged) minecraft.reloadResourcePacks();
-        else if (landChanged && minecraft.level != null) minecraft.levelExtractor.allChanged();
+        else if (landChanged && minecraft.level != null) LandAgain.ask();
         landChanged = shadersChanged = false;
     }
 

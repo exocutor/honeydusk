@@ -1,5 +1,6 @@
 package honeydusk.mixin;
 
+import honeydusk.budget.WorldScale;
 import honeydusk.render.CloudTiles;
 import net.minecraft.client.renderer.GameRenderer;
 import org.joml.Matrix4f;
@@ -13,6 +14,6 @@ abstract class LevelProjectionMixin {
             + "getBuffer(Lorg/joml/Matrix4f;)Lcom/mojang/renderpearl/api/buffers/GpuBufferSlice;"))
     private Matrix4f honeydusk$projection(Matrix4f projection) {
         CloudTiles.projection(projection);
-        return projection;
+        return WorldScale.projection(projection);
     }
 }

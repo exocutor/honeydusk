@@ -49,6 +49,7 @@ final class ShaderFrame {
     private final float[] shadowTint = {1.0f, 1.0f, 1.0f};
     private final float[] highTint = {1.0f, 1.0f, 1.0f};
     private float saturation = 1.0f;
+    private static float edges;
     private float vignette = 0.08f;
     private final float[] gradeColor = {1.0f, 1.0f, 1.0f};
     private float gradeStrength;
@@ -320,14 +321,14 @@ final class ShaderFrame {
     void write(Std140Builder block) {
         block.putVec4(projection.m00(), projection.m11(), projection.m22(), projection.m32());
         block.putVec4(flag(bloom), flag(shafts && sunVisible > 0.002f), flag(ao), dof ? 1.0f + HoneyduskOptions.focusStrength() : 0.0f);
-        block.putVec4(flag(grade), heat ? Math.min(1.0f, heatAmount * HoneyduskOptions.hazeStrength()) : 0.0f, flag(antialias), medium);
+        block.putVec4(flag(grade), heat ? Math.min(1.0f, heatAmount * HoneyduskOptions.hazeStrength()) : 0.0f, honeydusk.budget.WorldScale.gathering() ? 2.0f : flag(antialias), medium);
         block.putVec4(time, fogFar, skyExposure, generalGlow);
         block.putVec4(sunU, sunV, sunVisible, aspect);
         block.putVec4(sunDir[0], sunDir[1], sunDir[2], flag(depthZeroToOne));
         float shaft = HoneyduskOptions.shaftStrength();
         block.putVec4(shaftColor[0] * shaft, shaftColor[1] * shaft, shaftColor[2] * shaft, bloomStrength * HoneyduskOptions.bloomStrength());
         block.putVec4(skyColor[0], skyColor[1], skyColor[2], saturation);
-        block.putVec4(fogColor[0], fogColor[1], fogColor[2], vignette * HoneyduskOptions.vignetteStrength());
+        block.putVec4(fogColor[0], fogColor[1], fogColor[2], edges());
         block.putVec4(shadowTint[0], shadowTint[1], shadowTint[2], Math.min(1.0f, gradeStrength * HoneyduskOptions.gradeStrength()));
         block.putVec4(highTint[0], highTint[1], highTint[2], vibrance);
         block.putVec4(gradeColor[0], gradeColor[1], gradeColor[2], clarity);
@@ -350,6 +351,20 @@ final class ShaderFrame {
         PostLights.write(block, time);
     }
 
+    // how dark the picture's edges are made. a picture gathered over the frames gets them once it is whole, so that they stay in place while the land moves
+    private float edges() {
+        float dark = grade ? vignette * HoneyduskOptions.vignetteStrength() : 0.0f;
+        if (!honeydusk.budget.WorldScale.gathering()) return dark;
+        edges = dark;
+        return 0.0f;
+    }
+
+    static float takeEdges() {
+        float dark = edges;
+        edges = 0.0f;
+        return dark;
+    }
+
     private void writeTone(Std140Builder block) {
         if (!grade) {
             block.putVec4(LIFT, LIFT, LIFT, 0.0f);
@@ -357,7 +372,7 @@ final class ShaderFrame {
             return;
         }
         block.putVec4(LIFT * (shadowTint[0] + highTint[0]) * 0.5f, LIFT * (shadowTint[1] + highTint[1]) * 0.5f, LIFT * (shadowTint[2] + highTint[2]) * 0.5f,
-                vignette * HoneyduskOptions.vignetteStrength());
+                edges());
         float luma = Math.max(0.05f, gradeColor[0] * 0.2126f + gradeColor[1] * 0.7152f + gradeColor[2] * 0.0722f);
         float lean = Math.min(1.0f, gradeStrength * HoneyduskOptions.gradeStrength()) * 0.6f;
         block.putVec4((gradeColor[0] / luma - 1.0f) * lean, (gradeColor[1] / luma - 1.0f) * lean, (gradeColor[2] / luma - 1.0f) * lean, 0.0f);

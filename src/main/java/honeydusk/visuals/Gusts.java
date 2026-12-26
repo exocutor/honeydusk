@@ -12,7 +12,7 @@ public final class Gusts {
     private static final int FEET = 8;
     // the wind and the eye, the gusts, how strong the player wants wind, lanterns, waves and glint, then the feet, each with the place it trails behind it
     public static final int EXTRA_BYTES = 48 + FEET * 32;
-    // three waves make the gusts, each a whole number of times over the blocks they repeat in, honeydusk.shader.TerrainShader has the same ones
+    // three waves make the gusts, each a whole number of times over the blocks they repeat in, core/sway.glsl has the same ones
     private static final int SPAN = 256;
     private static final int[] BY_X = {9, -4, 13}, BY_Z = {3, 10, -8};
     private static final float[] SHARE = {1.0f, 1.0f, 0.6f}, OWN = {0.011f, -0.008f, 0.017f};
@@ -31,6 +31,9 @@ public final class Gusts {
     private static float windX, windZ;
 
     private Gusts() {}
+
+    // the wind and how far each wave of the gusts has run, as the land's shader has them in this frame
+    public static float[] now() { return new float[] {windX, windZ, (float) phase[0], (float) phase[1], (float) phase[2]}; }
 
     // how hard a gust blows at a place right now, from 0 to 1
     public static float at(double x, double z) {
@@ -124,5 +127,5 @@ public final class Gusts {
         return HoneyduskOptions.windStrength() > 0.0f ? 68.0f : HoneyduskOptions.lanternStrength() > 0.0f || HoneyduskOptions.waveStrength() > 0.0f ? 44.0f : 0.0f;
     }
 
-    private static double wrapped(double at) { return at - Math.floor(at / SPAN) * SPAN; }
+    public static double wrapped(double at) { return at - Math.floor(at / SPAN) * SPAN; }
 }

@@ -18,6 +18,7 @@ import honeydusk.shader.AirShader;
 import honeydusk.budget.Meter;
 import honeydusk.budget.WorldScale;
 import honeydusk.visuals.Decals;
+import honeydusk.visuals.HeatPass;
 import honeydusk.visuals.PhotoPass;
 import honeydusk.visuals.PostShaders;
 
@@ -57,6 +58,7 @@ abstract class VisualsShadersMixin {
             ImmutableMap.Builder chains = ImmutableMap.builder();
             loadPostChain(Identifier.fromNamespaceAndPath("honeydusk", "post_effect/visuals.json"), PostShaders.resource(PostShaders.chain(false)), chains);
             loadPostChain(Identifier.fromNamespaceAndPath("honeydusk", "post_effect/visuals_fast.json"), PostShaders.resource(PostShaders.chain(true)), chains);
+            loadPostChain(Identifier.fromNamespaceAndPath("honeydusk", "post_effect/heat.json"), PostShaders.resource(HeatPass.chain()), chains);
             loadPostChain(Identifier.fromNamespaceAndPath("honeydusk", "post_effect/photo.json"), PostShaders.resource(PhotoPass.chain()), chains);
             loadPostChain(Identifier.fromNamespaceAndPath("honeydusk", "post_effect/measure.json"), PostShaders.resource(Meter.chain(false)), chains);
             loadPostChain(Identifier.fromNamespaceAndPath("honeydusk", "post_effect/measure_fast.json"), PostShaders.resource(Meter.chain(true)), chains);

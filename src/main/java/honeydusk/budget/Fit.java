@@ -114,13 +114,10 @@ public final class Fit {
         return new Look(sets, Math.round(1000.0 / frame), frame <= budget * 1.001, frame > budget && took[0] > took[1] && took[1] <= budget ? share(took[0], budget) : 0);
     }
 
-    // the share of its size the world would have to be drawn at, from what drawing it smaller was measured to save
+    // the share of its size the world would have to be drawn at. gathering its detail costs the same at every size, so only what was measured at the smallest one is sure
     private static int share(double took, double budget) {
-        double saved = -card("world-scale") / (1.0 - Meter.TRIAL_SHARE * Meter.TRIAL_SHARE);
-        if (saved <= 0.0) return 0;
-        double left = 1.0 - (took - budget) / saved;
-        int share = left <= 0.0 ? 0 : (int) Math.floor(Math.sqrt(left) * 20.0) * 5;
-        return share < 50 ? 0 : Math.min(95, share);
+        double saved = -card("world-scale"), missing = took - budget;
+        return missing > saved ? 0 : missing > saved * 0.8 ? 50 : 60;
     }
 
     static List<String> changed(Look look) { return look.sets.entrySet().stream().filter(each -> HoneyduskOptions.get(each.getKey()) != each.getValue()).map(Map.Entry::getKey).toList(); }

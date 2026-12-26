@@ -226,6 +226,12 @@ public final class Shards {
 
     static int lightAt(ClientLevel level, double x, double y, double z) { return LightCoordsUtil.getLightCoords(level, POS.set(Mth.floor(x), Mth.floor(y), Mth.floor(z))); }
 
+    // inside a full block there is no light, a shard that grazes one keeps its own
+    private static int lightAt(ClientLevel level, double x, double y, double z, int had) {
+        int light = lightAt(level, x, y, z);
+        return light == 0 && level.getBlockState(POS).canOcclude() ? had : light;
+    }
+
     // the light round a block, which itself may be dark inside
     static int lightRound(ClientLevel level, BlockPos pos) {
         int block = 0, sky = 0;
@@ -314,8 +320,12 @@ public final class Shards {
             vy = vy * 0.7f + (shape[s + WEIGHT] < 0.042f ? 0.03f : 0.005f);
         }
         float low = low(s);
+        // a body that lies has parts below the ground, they come out of it on top
+        boolean begins = mark[m + AGE] == 1;
+        if (begins && solid(level, x, y - low, z) && top - (y - low) <= 0.5) y = top + low;
+        // a turn may push its lowest corner into the ground, so it counts from where that was. The hair more holds what stands right on the edge of a block
+        int cellX = Mth.floor(x), cellY = Mth.floor(y - (begins ? low : shape[s + LOW]) + 1.0e-4), cellZ = Mth.floor(z);
         shape[s + LOW] = low;
-        int cellX = Mth.floor(x), cellY = Mth.floor(y - low), cellZ = Mth.floor(z);
         boolean tight = (state & TIGHT) != 0;
         double nx = x + vx, ny = y + vy, nz = z + vz;
         if ((tight || Mth.floor(nx) != cellX) && solid(level, nx, y, z)) {
@@ -351,7 +361,7 @@ public final class Shards {
             solid(level, nx, ny - low, nz);
             state = state & ~(TIGHT | WET) | (partly ? TIGHT : 0) | (wet ? WET : 0);
             if (burns) mark[m + LIFE] = mark[m + AGE];
-            if ((state & EMBER) == 0) mark[m + LIGHT] = lightAt(level, nx, ny + 0.02, nz);
+            if ((state & EMBER) == 0) mark[m + LIGHT] = lightAt(level, nx, ny + 0.02, nz, mark[m + LIGHT]);
             else if (wet) mark[m + LIFE] = mark[m + AGE];
         }
         place[p + X] = nx;

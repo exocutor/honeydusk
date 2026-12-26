@@ -357,8 +357,11 @@ public final class Atmosphere {
         return airlight;
     }
 
+    // a screen of another mod may ask for the fog before the first frame has set the camera
     private static boolean inAir() {
-        var fog = Minecraft.getInstance().gameRenderer.gameRenderState().levelRenderState.cameraRenderState.fogType;
+        var gameRenderer = Minecraft.getInstance().gameRenderer;
+        if (gameRenderer == null) return true;
+        var fog = gameRenderer.gameRenderState().levelRenderState.cameraRenderState.fogType;
         return fog != FogType.WATER && fog != FogType.LAVA && fog != FogType.POWDER_SNOW;
     }
 

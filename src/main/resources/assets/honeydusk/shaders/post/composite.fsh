@@ -46,7 +46,7 @@ float lumaOf(vec3 c) {
 // the scene at a point, with its edges smoothed
 vec3 sceneAt(vec2 uv, float z) {
     vec3 m = texture(SceneSampler, uv).rgb;
-    if (Looks.z < 0.5) return m;
+    if (abs(Looks.z - 1.0) > 0.5) return m;
     vec2 texel = 1.0 / SceneSize;
     float lM = lumaOf(m);
     float lNW = lumaOf(texture(SceneSampler, uv + vec2(-0.5, 0.5) * texel).rgb);
@@ -250,5 +250,5 @@ void main() {
 
     col += (grain(gl_FragCoord.xy) - 0.5) / 255.0;
     col = clamp(col, 0.0, 1.0);
-    fragColor = vec4(col, 1.0);
+    fragColor = vec4(col, Looks.z > 1.5 ? texture(SceneSampler, texCoord).a : 1.0);
 }
