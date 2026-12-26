@@ -10,6 +10,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import honeydusk.render.EarlyShaders;
 import honeydusk.render.FarLand;
+import honeydusk.render.LandSight;
 import honeydusk.render.PipelineCopy;
 
 @Mixin(ShaderManager.class)
@@ -20,6 +21,7 @@ abstract class EarlyPipelinesMixin {
     private List<RenderPipeline> honeydusk$early() {
         var all = new ArrayList<>(RenderPipelines.getStaticPipelines());
         for (var own : EarlyShaders.own()) if (!all.contains(own)) all.add(own);
+        all.addAll(LandSight.pipelines());
         for (var land : List.copyOf(all)) if (PipelineCopy.land(land)) all.add(FarLand.of(land));
         return all;
     }

@@ -45,3 +45,12 @@ s/game\.gui\.overlay()/game.getOverlay()/g
 s/minecraft\.gui\.overlay()/minecraft.getOverlay()/
 s/method = "render", ordinal = 1, argsOnly = true/method = "renderLevel", ordinal = 1, argsOnly = true/
 s/RenderSection\$CompileTask"/RenderSection$RebuildTask"/
+/^import honeydusk\.shader\.HerdShader;$/d
+s/HerdShader\.source(name, \(BodyFog\.source(name, Glint\.source(name, text))\))/\1/
+s/SectionTaskDynamicQueue/CompileTaskDynamicQueue/g
+s/sectionsWaitingForChunkLoads/chunksWaitingForNeighbors/g
+s/levelRenderer\.visibleSections()/levelRenderer.getVisibleSections()/
+s/target = "Lnet\/minecraft\/client\/gui\/Gui;extractRenderState(Lnet\/minecraft\/client\/DeltaTracker;ZZ)V"/target = "Lnet\/minecraft\/client\/gui\/Gui;extractRenderState(Lnet\/minecraft\/client\/gui\/GuiGraphicsExtractor;Lnet\/minecraft\/client\/DeltaTracker;)V"/g
+s/method = "extract", at = @At(value = "INVOKE"/method = "extractGui", at = @At(value = "INVOKE"/
+s/target = "Lnet\/minecraft\/client\/gui\/render\/GuiRenderer;render()V"/target = "Lnet\/minecraft\/client\/gui\/render\/GuiRenderer;render(Lcom\/mojang\/blaze3d\/buffers\/GpuBufferSlice;)V"/
+s/method = {"compileAsync", "compileSync"}/method = {"rebuildSectionAsync", "compileSync"}/

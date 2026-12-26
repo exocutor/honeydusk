@@ -1,16 +1,37 @@
 package honeydusk.render;
 
+import com.mojang.blaze3d.pipeline.BlendFunction;
 import com.mojang.blaze3d.pipeline.RenderPipeline;
+import java.util.Arrays;
 import java.util.Optional;
+import net.minecraft.resources.Identifier;
 
 // a pipeline like another one in all but a word its shaders know
 public final class PipelineCopy {
     private PipelineCopy() {}
 
     // whether it draws the land
-    public static boolean land(RenderPipeline pipeline) { return pipeline.getVertexShader().getPath().equals("core/terrain"); }
+    public static boolean land(RenderPipeline pipeline) { return vertexShader(pipeline).getPath().equals("core/terrain"); }
+
+    static Identifier vertexShader(RenderPipeline pipeline) { return pipeline.getVertexShader(); }
+
+    static boolean blends(RenderPipeline pipeline) { return Arrays.stream(pipeline.getColorTargetStates()).anyMatch(target -> target != null && target.blendFunction().isPresent()); }
+
+    // whether it lays its colour over the others by how much of it is seen, writes how far off it is and leaves out what is hardly seen
+    static boolean mixes(RenderPipeline pipeline) {
+        return pipeline.getDepthStencilState() != null && pipeline.getDepthStencilState().writeDepth() && pipeline.getShaderDefines().values().containsKey("ALPHA_CUTOUT")
+                && Arrays.stream(pipeline.getColorTargetStates()).allMatch(target -> target != null && target.blendFunction().filter(BlendFunction.TRANSLUCENT::equals).isPresent());
+    }
 
     static RenderPipeline with(RenderPipeline from, String flag, String suffix) {
+        var builder = like(from, flag, suffix);
+        var formats = from.getVertexFormatBindings();
+        for (int at = 0; at < formats.length; at++) if (formats[at] != null) builder.withVertexBinding(at, formats[at]);
+        return builder.build();
+    }
+
+    // all of it but the form of its vertices
+    static RenderPipeline.Builder like(RenderPipeline from, String flag, String suffix) {
         var builder = RenderPipeline.builder().withLocation(from.getLocation().withSuffix(suffix)).withPolygonMode(from.getPolygonMode()).withCull(from.isCull())
                 .withPrimitiveTopology(from.getPrimitiveTopology()).withDepthStencilState(Optional.ofNullable(from.getDepthStencilState()))
                 .withVertexShader(from.getVertexShader()).withFragmentShader(from.getFragmentShader());
@@ -22,9 +43,7 @@ public final class PipelineCopy {
             if (targets[at] == null) builder.withUnusedColorTargetState(at);
             else builder.withColorTargetState(at, targets[at]);
         }
-        var formats = from.getVertexFormatBindings();
-        for (int at = 0; at < formats.length; at++) if (formats[at] != null) builder.withVertexBinding(at, formats[at]);
-        return builder.build();
+        return builder;
     }
 
     static void defines(RenderPipeline.Builder builder, RenderPipeline from) {

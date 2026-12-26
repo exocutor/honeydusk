@@ -5,3 +5,4 @@ honeydusk/mixin/SectionFaceMixin.java
 honeydusk/mixin/SkinPixelsMixin.java
 honeydusk/mixin/FaceShapesMixin.java
 honeydusk/render/FaceShapes.java
+honeydusk/mixin/EntityPacePipelinesMixin.java

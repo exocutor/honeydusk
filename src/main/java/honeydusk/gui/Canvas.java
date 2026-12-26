@@ -2,6 +2,8 @@ package honeydusk.gui;
 
 import com.mojang.blaze3d.platform.cursor.CursorType;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import honeydusk.burden.Ledger;
+import honeydusk.burden.Thing;
 import honeydusk.mixin.GraphicsAccess;
 import honeydusk.render.Picture;
 import java.util.ArrayList;
@@ -35,10 +37,15 @@ public final class Canvas extends GuiGraphicsExtractor {
     private float[] over = new float[256];
     private int overs, begun;
     private Cut cut;
+    // whom the time these parts take is booked to, nobody when null
+    private final Thing booked;
 
-    public Canvas(GuiGraphicsExtractor game, int mouseX, int mouseY) {
+    public Canvas(GuiGraphicsExtractor game, int mouseX, int mouseY) { this(game, mouseX, mouseY, null); }
+
+    public Canvas(GuiGraphicsExtractor game, int mouseX, int mouseY, Thing booked) {
         super(Minecraft.getInstance(), ((GraphicsAccess) game).honeydusk$state(), mouseX, mouseY);
         this.game = game;
+        this.booked = booked;
         state = ((GraphicsAccess) game).honeydusk$state();
         window = new ScreenRectangle(0, 0, guiWidth(), guiHeight());
         pose().set(game.pose());
@@ -260,12 +267,12 @@ public final class Canvas extends GuiGraphicsExtractor {
             drawn = null;
             if (ink == null || covered(left, top, right, bottom)) {
                 settle();
-                state.addGuiElement(ink = new Sheet(texture, window, begun++ == 0 ? roomy : 64));
+                state.addGuiElement(ink = new Sheet(texture, window, begun++ == 0 ? roomy : 64, booked));
             }
             return ink;
         }
         if (drawn == null || !drawn.name.equals(texture)) {
-            state.addGuiElement(drawn = new Sheet(texture, window, 4));
+            state.addGuiElement(drawn = new Sheet(texture, window, 4, booked));
             cover(left, top, right, bottom);
         }
         // the picture grows with its parts
@@ -282,12 +289,14 @@ public final class Canvas extends GuiGraphicsExtractor {
         final Identifier name;
         final TextureSetup texture;
         final ScreenRectangle bounds;
+        final Thing booked;
         float[] places;
         int[] colors;
         int count;
 
-        Sheet(Identifier name, ScreenRectangle window, int room) {
+        Sheet(Identifier name, ScreenRectangle window, int room, Thing booked) {
             this.name = name;
+            this.booked = booked;
             bounds = window;
             texture = Picture.setup(name);
             places = new float[room * 16];
@@ -309,7 +318,9 @@ public final class Canvas extends GuiGraphicsExtractor {
 
         @Override
         public void buildVertices(VertexConsumer vertices) {
+            Thing before = booked != null && Ledger.on ? Ledger.turn(booked) : null;
             for (int each = 0, at = 0; each < count; each++, at += 4) vertices.addVertex(places[at], places[at + 1], 0.0f).setUv(places[at + 2], places[at + 3]).setColor(colors[each]);
+            if (before != null) Ledger.turn(before);
         }
 
         @Override

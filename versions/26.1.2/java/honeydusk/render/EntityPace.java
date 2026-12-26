@@ -4,11 +4,16 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import honeydusk.HoneyduskOptions;
+import honeydusk.burden.CardClock;
+import honeydusk.burden.Ledger;
+import honeydusk.burden.Shares;
+import honeydusk.burden.Written;
 import it.unimi.dsi.fastutil.ints.Int2ObjectAVLTreeMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.IdentityHashMap;
 import java.util.List;
 import net.minecraft.client.Minecraft;
@@ -36,6 +41,7 @@ import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import org.joml.Matrix4f;
 import org.lwjgl.system.MemoryUtil;
+import org.lwjgl.system.libc.LibCString;
 
 public final class EntityPace {
     // nearer than this, in blocks, a creature is posed in every frame
@@ -69,17 +75,20 @@ public final class EntityPace {
         int room;
         // where the vertices in use end
         int end;
-        // how many stretches are in use
-        int held;
+        // how many stretches are in use, and how many vertices these have room for
+        int held, full;
         // stretches let go, by the room they have
         final Int2ObjectOpenHashMap<IntArrayList> spare = new Int2ObjectOpenHashMap<>();
         // the last frame the pool went to the screen
         int drawn = -1;
+        // whose corners it holds, in the frames followed draw by draw
+        Shares shares;
 
         Pool(RenderType type) { this.type = type; }
 
         int take(int vertices) {
             held++;
+            full += vertices;
             IntArrayList fitting = spare.get(vertices);
             if (fitting != null && !fitting.isEmpty()) return fitting.removeInt(fitting.size() - 1);
             int first = end;
@@ -92,6 +101,9 @@ public final class EntityPace {
             }
             return first;
         }
+
+        // whether most of what lies before the end has been let go
+        boolean loose() { return end > 4096 && full * 2L < end; }
 
         void close() {
             if (memory != 0L) MemoryUtil.nmemFree(memory);
@@ -108,6 +120,7 @@ public final class EntityPace {
         void release() {
             if (first < 0) return;
             MemoryUtil.memSet(pool.memory + (long) first * BYTES, 0, (long) used * BYTES);
+            pool.full -= room;
             if (--pool.held == 0) {
                 pool.end = 0;
                 pool.spare.clear();
@@ -135,6 +148,8 @@ public final class EntityPace {
     }
 
     private static final class Kept {
+        // the creature or the block it is the pose of
+        Object body;
         // its shadows, handed to the frame again while the pose is kept
         final IntArrayList orders = new IntArrayList();
         final ArrayList<Matrix4f> shadows = new ArrayList<>();
@@ -177,6 +192,8 @@ public final class EntityPace {
     private static final IdentityHashMap<Object, Kept> POSED = new IdentityHashMap<>();
     // the things that keep their poses in this frame
     private static final ArrayList<Kept> AGAIN = new ArrayList<>();
+    // the stretches of one pool in the order they lie
+    private static final ArrayList<Slot> LYING = new ArrayList<>();
     // the pools, by the order their materials are drawn in
     private static final Int2ObjectAVLTreeMap<IdentityHashMap<RenderType, Pool>> POOLS = new Int2ObjectAVLTreeMap<>();
     private static final IdentityHashMap<SubmitNodeCollection, Integer> ORDERS = new IdentityHashMap<>();
@@ -265,7 +282,9 @@ public final class EntityPace {
         Kept kept = CREATURES.get(entity.getId());
         if (!paced(entity, kept)) return;
         if (kept == null) CREATURES.put(entity.getId(), kept = new Kept());
-        if (kept.look == null && entity instanceof ItemFrame frame) kept.look = AtRest.of(frame, state);
+        kept.body = entity;
+        // the light may have eased on since the last tick, a look taken at a check holds what the pose is lit by
+        if ((kept.look == null || kept.checked) && entity instanceof ItemFrame frame) kept.look = AtRest.of(frame, state);
         POSED.put(state, kept);
     }
 
@@ -274,7 +293,8 @@ public final class EntityPace {
         long at = block.getBlockPos().asLong();
         Kept kept = BLOCKS.get(at);
         if (kept == null) BLOCKS.put(at, kept = new Kept());
-        if (kept.look == null) kept.look = AtRest.of(block);
+        kept.body = block;
+        if (kept.look == null || kept.checked) kept.look = AtRest.of(block);
         POSED.put(state, kept);
     }
 
@@ -559,7 +579,7 @@ public final class EntityPace {
         for (int vertex = 0; vertex < vertices; vertex++, from += BYTES, at += BYTES) {
             if (Math.abs(MemoryUtil.memGetFloat(from) + dx - MemoryUtil.memGetFloat(at)) > SAME || Math.abs(MemoryUtil.memGetFloat(from + 4L) + dy - MemoryUtil.memGetFloat(at + 4L)) > SAME
                     || Math.abs(MemoryUtil.memGetFloat(from + 8L) + dz - MemoryUtil.memGetFloat(at + 8L)) > SAME || MemoryUtil.memGetLong(from + 12L) != MemoryUtil.memGetLong(at + 12L)
-                    || MemoryUtil.memGetLong(from + 20L) != MemoryUtil.memGetLong(at + 20L) || MemoryUtil.memGetLong(from + 28L) != MemoryUtil.memGetLong(at + 28L)) return false;
+                    || MemoryUtil.memGetLong(from + 20L) != MemoryUtil.memGetLong(at + 20L) || MemoryUtil.memGetInt(from + 32L) != MemoryUtil.memGetInt(at + 32L)) return false;
         }
         return true;
     }
@@ -567,9 +587,11 @@ public final class EntityPace {
     public static void again() {
         if (storage == null) return;
         passing = true;
+        boolean followed = Ledger.fine;
         try {
             for (int at = 0, count = AGAIN.size(); at < count; at++) {
                 Kept kept = AGAIN.get(at);
+                if (followed) Ledger.goOver(kept.body);
                 float dx = (float) (kept.camX - camX), dy = (float) (kept.camY - camY), dz = (float) (kept.camZ - camZ);
                 kept.camX = camX;
                 kept.camY = camY;
@@ -587,6 +609,7 @@ public final class EntityPace {
         } finally {
             passing = false;
         }
+        if (followed) Ledger.turn(Ledger.SHARED);
         FrameStats.posesMade = made;
         FrameStats.posesKept = AGAIN.size();
         AGAIN.clear();
@@ -596,6 +619,7 @@ public final class EntityPace {
         // a thing that did not go into this frame leaves the pools
         sweep(CREATURES.values().iterator());
         sweep(BLOCKS.values().iterator());
+        if (followed) follow();
         long time = System.nanoTime();
         long frameNanos = Math.max(100_000L, Math.min(100_000_000L, time - now));
         // one long frame among short ones says little about the next
@@ -603,6 +627,27 @@ public final class EntityPace {
         now = time;
         attempt();
         drawable = true;
+    }
+
+    // tells the ledger how many parts each thing has in the frame, and the pools whose corners they draw
+    private static void follow() {
+        var before = Ledger.turn(Ledger.OWN);
+        boolean shares = CardClock.fine();
+        for (var byType : POOLS.values()) for (Pool pool : byType.values()) pool.shares = shares ? new Shares() : null;
+        for (Kept kept : CREATURES.values()) follow(kept, shares);
+        for (Kept kept : BLOCKS.values()) follow(kept, shares);
+        Ledger.turn(before);
+    }
+
+    private static void follow(Kept kept, boolean shares) {
+        if (kept.frame != frame || kept.filled == 0) return;
+        Ledger.stands(kept.body, kept.filled);
+        for (int at = 0; at < kept.filled; at++) Ledger.sends(kept.body, kept.slots.get(at).used);
+        if (!shares) return;
+        for (int at = 0; at < kept.filled; at++) {
+            Slot slot = kept.slots.get(at);
+            if (slot.first >= 0 && slot.used > 0 && slot.pool.shares != null) slot.pool.shares.add(Ledger.of(kept.body), slot.used);
+        }
     }
 
     private static void attempt() {
@@ -642,7 +687,10 @@ public final class EntityPace {
     public static void draw(SubmitNodeCollection home, MultiBufferSource buffers) {
         if (!drawable || storage == null) return;
         var pools = POOLS.get(order(home));
-        if (pools != null) for (Pool pool : pools.values()) draw(pool, buffers);
+        if (pools == null) return;
+        if (Ledger.fine) Written.copies();
+        for (Pool pool : pools.values()) draw(pool, buffers);
+        if (Ledger.fine) Written.copiesOver();
     }
 
     // the poses whose order the game had nothing of its own for
@@ -650,14 +698,57 @@ public final class EntityPace {
         if (!drawable) return;
         drawable = false;
         if (storage == null) return;
+        if (Ledger.fine) Written.copies();
         for (var pools : POOLS.values()) for (Pool pool : pools.values()) draw(pool, buffers);
+        if (Ledger.fine) deal();
         ORDERS.clear();
+    }
+
+    // the copying is dealt out by the corners each thing has in the pools
+    private static void deal() {
+        Ledger.turn(Ledger.OWN);
+        double all = 0.0;
+        for (Kept kept : CREATURES.values()) all += pooled(kept);
+        for (Kept kept : BLOCKS.values()) all += pooled(kept);
+        for (Kept kept : CREATURES.values()) if (pooled(kept) > 0) Written.takes(kept.body, pooled(kept) / all);
+        for (Kept kept : BLOCKS.values()) if (pooled(kept) > 0) Written.takes(kept.body, pooled(kept) / all);
+        Written.dealt();
+        Ledger.turn(Ledger.SHARED);
+    }
+
+    private static int pooled(Kept kept) {
+        int corners = 0;
+        if (kept.frame == frame) for (int at = 0; at < kept.filled; at++) if (kept.slots.get(at).first >= 0) corners += kept.slots.get(at).used;
+        return corners;
+    }
+
+    // a pool is copied up to its end, so what a crowd has left behind is closed up once it has gone
+    private static void tighten(Pool pool) {
+        lying(pool, CREATURES.values());
+        lying(pool, BLOCKS.values());
+        LYING.sort(Comparator.comparingInt(slot -> slot.first));
+        int to = 0;
+        for (Slot slot : LYING) {
+            if (to < slot.first) LibCString.nmemmove(pool.memory + (long) to * BYTES, pool.memory + (long) slot.first * BYTES, (long) slot.room * BYTES);
+            slot.first = to;
+            to += slot.room;
+        }
+        MemoryUtil.memSet(pool.memory + (long) to * BYTES, 0, (long) (pool.end - to) * BYTES);
+        pool.end = to;
+        pool.spare.clear();
+        LYING.clear();
+    }
+
+    private static void lying(Pool pool, Iterable<Kept> all) {
+        for (Kept kept : all) for (Slot slot : kept.slots) if (slot.pool == pool && slot.first >= 0) LYING.add(slot);
     }
 
     private static void draw(Pool pool, MultiBufferSource buffers) {
         if (pool.drawn == frame || pool.end == 0) return;
         pool.drawn = frame;
+        if (pool.loose()) tighten(pool);
         VertexConsumer buffer = buffers.getBuffer(pool.type);
+        if (CardClock.fine()) Written.copied(pool.shares, buffer);
         float dx = (float) (baseX - camX), dy = (float) (baseY - camY), dz = (float) (baseZ - camZ);
         long to = buffer instanceof CubeVertices direct ? direct.honeydusk$reserve(pool.end) : 0L;
         if (to != 0L) {

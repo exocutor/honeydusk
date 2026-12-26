@@ -14,5 +14,8 @@ final class WorldImage {
 
     static RenderTarget make(int width, int height) { return new TextureTarget("Honeydusk world", width, height, true, GpuFormat.RGBA8_UNORM); }
 
+    // holds what is gathered over the frames, finer than a colour
+    static RenderTarget fine(int width, int height) { return new TextureTarget("Honeydusk past", width, height, false, GpuFormat.RGBA16_FLOAT); }
+
     static void clear(RenderTarget target) { RenderSystem.getDevice().createCommandEncoder().clearColorAndDepthTextures(target.getColorTexture(), EMPTY, target.getDepthTexture(), 0.0); }
 }

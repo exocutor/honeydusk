@@ -27,7 +27,20 @@ public final class DrawGroups {
 
     public record Group(GpuBuffer vertex, GpuBuffer index, IndexType type, List<IndexedDraw> draws, boolean far) {}
 
+    // the land made for this frame, until the game hands it on
+    private static ChunkSectionsToRender made;
+
     private DrawGroups() {}
+
+    public static void make(ChunkSectionsToRender land) { made = land; }
+
+    public static boolean made() { return made != null; }
+
+    public static ChunkSectionsToRender take() {
+        var land = made;
+        made = null;
+        return land;
+    }
 
     public static ChunkSectionsToRender sections(SectionRenderDispatcher dispatcher, List<SectionRenderDispatcher.RenderSection> visible, Matrix4fc modelView,
                                                  TextureManager textures) {
@@ -56,13 +69,13 @@ public final class DrawGroups {
         }
     }
 
-    private static EnumMap<ChunkSectionLayer, List<Group>> groups() {
+    static EnumMap<ChunkSectionLayer, List<Group>> groups() {
         var groups = new EnumMap<ChunkSectionLayer, List<Group>>(ChunkSectionLayer.class);
         for (var layer : LAYERS) groups.put(layer, new ArrayList<>());
         return groups;
     }
 
-    private static ChunkSectionsToRender packed(List<ChunkSectionInfo> sections, EnumMap<ChunkSectionLayer, List<Group>> groups, int largest, Matrix4fc modelView,
+    static ChunkSectionsToRender packed(List<ChunkSectionInfo> sections, EnumMap<ChunkSectionLayer, List<Group>> groups, int largest, Matrix4fc modelView,
                                                 TextureManager textures) {
         var atlas = textures.getTexture(TextureAtlas.LOCATION_BLOCKS).getTextureView();
         int wide = atlas.getWidth(0), tall = atlas.getHeight(0);
@@ -73,6 +86,10 @@ public final class DrawGroups {
             infos[at] = new DynamicUniforms.ChunkSectionInfo(view, section.x(), section.y(), section.z(), section.visibility(), wide, tall);
         }
         var uniforms = RenderSystem.getDynamicUniforms().writeChunkSections(infos);
+        return new ChunkSectionsToRender(atlas, perLayer(groups), largest, uniforms);
+    }
+
+    static EnumMap<ChunkSectionLayer, Int2ObjectOpenHashMap<List<RenderPass.Draw<GpuBufferSlice[]>>>> perLayer(EnumMap<ChunkSectionLayer, List<Group>> groups) {
         var perLayer = new EnumMap<ChunkSectionLayer, Int2ObjectOpenHashMap<List<RenderPass.Draw<GpuBufferSlice[]>>>>(ChunkSectionLayer.class);
         for (var layer : LAYERS) {
             var lists = new Int2ObjectOpenHashMap<List<RenderPass.Draw<GpuBufferSlice[]>>>();
@@ -81,6 +98,6 @@ public final class DrawGroups {
             if (!made.isEmpty()) lists.put(0, new SectionRuns(made, false));
             perLayer.put(layer, lists);
         }
-        return new ChunkSectionsToRender(atlas, perLayer, largest, uniforms);
+        return perLayer;
     }
 }

@@ -10,6 +10,7 @@ import com.mojang.renderpearl.api.pipeline.BindGroupLayout;
 import com.mojang.renderpearl.api.pipeline.ColorTargetState;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import com.mojang.renderpearl.api.pipeline.UniformType;
 import com.mojang.renderpearl.api.textures.GpuTexture;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
 import com.mojang.renderpearl.frontend.FrontendCommandEncoder;
@@ -20,6 +21,9 @@ import honeydusk.mixin.CommandBufferInvoker;
 
 // passes over a table on the graphics card, one pixel an entry
 public final class LandPasses {
+    // the block of the shaders that holds the turn of the view
+    static final String VIEW = "TerrainUniform";
+
     private LandPasses() {}
 
     static RenderPipeline pipeline(String name, GpuFormat into, Map<String, Integer> numbers, BindGroupLayout... inputs) {
@@ -37,6 +41,18 @@ public final class LandPasses {
                 .withRenderArea(new RenderPass.RenderArea(0, 0, width, height)).build());
         pass.setPipeline(RenderSystem.getCompiledPipeline(pipeline));
         return pass;
+    }
+
+    // pictures a pass reads, each by its name
+    static BindGroupLayout pictures(String... names) {
+        var layout = BindGroupLayout.builder();
+        for (var name : names) layout.withUniform(name, UniformType.COMBINED_IMAGE_SAMPLER);
+        return layout.build();
+    }
+
+    static GpuTexture texture(String name, GpuFormat format, int width, int height) {
+        return RenderSystem.getDevice().createTexture(() -> "Honeydusk land " + name,
+                GpuTexture.USAGE_RENDER_ATTACHMENT | GpuTexture.USAGE_TEXTURE_BINDING | GpuTexture.USAGE_COPY_SRC, format, width, height, 1, 1);
     }
 
     static void copy(CommandEncoder encoder, GpuTexture from, GpuBuffer into, int width, int height) {

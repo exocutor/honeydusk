@@ -1,6 +1,7 @@
 package honeydusk.mixin;
 
 import com.google.common.collect.ImmutableMap;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.blaze3d.shaders.ShaderType;
 import java.io.IOException;
 import java.util.HashMap;
@@ -20,7 +21,9 @@ import honeydusk.Honeydusk;
 import honeydusk.shader.AirShader;
 import honeydusk.budget.Meter;
 import honeydusk.budget.WorldScale;
+import honeydusk.render.LandSight;
 import honeydusk.visuals.Decals;
+import honeydusk.visuals.HeatPass;
 import honeydusk.visuals.PhotoPass;
 import honeydusk.visuals.PostShaders;
 
@@ -66,9 +69,16 @@ abstract class VisualsShadersMixin {
                 loadShader(Identifier.fromNamespaceAndPath("honeydusk", "shaders/post/quad.vsh"), PostShaders.resource(PostShaders.quadSource()),
                         ShaderType.VERTEX, Map.of(), sources);
             }
+            // the passes over the land read blocks the game keeps in files of their own
+            var blocks = manager.listResources("shaders/include", file -> file.getPath().endsWith(".glsl"));
+            for (var shader : LandSight.pipelines().stream().map(RenderPipeline::getFragmentShader).distinct().toList()) {
+                String text = LandSight.source(shader).replace("#include", "#moj_import").replace("terrainglobals", "dynamictransforms");
+                loadShader(shader.withPath(path -> "shaders/" + path + ".fsh"), PostShaders.resource(text), ShaderType.FRAGMENT, blocks, sources);
+            }
             ImmutableMap.Builder chains = ImmutableMap.builder();
             loadPostChain(Identifier.fromNamespaceAndPath("honeydusk", "post_effect/visuals.json"), PostShaders.resource(PostShaders.chain(false)), chains);
             loadPostChain(Identifier.fromNamespaceAndPath("honeydusk", "post_effect/visuals_fast.json"), PostShaders.resource(PostShaders.chain(true)), chains);
+            loadPostChain(Identifier.fromNamespaceAndPath("honeydusk", "post_effect/heat.json"), PostShaders.resource(HeatPass.chain()), chains);
             loadPostChain(Identifier.fromNamespaceAndPath("honeydusk", "post_effect/photo.json"), PostShaders.resource(PhotoPass.chain()), chains);
             loadPostChain(Identifier.fromNamespaceAndPath("honeydusk", "post_effect/measure.json"), PostShaders.resource(Meter.chain(false)), chains);
             loadPostChain(Identifier.fromNamespaceAndPath("honeydusk", "post_effect/measure_fast.json"), PostShaders.resource(Meter.chain(true)), chains);

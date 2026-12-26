@@ -32,3 +32,6 @@ s/honeydusk$rolled(GuiGraphicsExtractor graphics, CallbackInfo info)/honeydusk$r
 s/packet\.itemId(), packet\.playerId(), packet\.amount()/packet.getItemId(), packet.getPlayerId(), packet.getAmount()/
 s/"renderSkyOccluder"/"renderDarkDisc"/
 s/return Minecraft\.getInstance()\.options\.improvedFog()\.get();/return false;/
+s/RenderSystem\.getCompiledPipelineNullable(pipeline, pass\.activeSubpass())/RenderSystem.getCompiledPipelineNullable(pipeline)/
+s/\.pipelineProvider()\.apply(null)/.pipeline()/
+s/(ChunkSectionsToRender land, ChunkSectionsToRender\.ImprovedFogTextures fog, FeatureRenderDispatcher\.PreparedFrame features, RenderPass pass, boolean waterMask, CallbackInfo info)/(ChunkSectionsToRender land, FeatureRenderDispatcher.PreparedFrame features, RenderPass pass, CallbackInfo info)/

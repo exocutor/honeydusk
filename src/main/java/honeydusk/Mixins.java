@@ -8,11 +8,13 @@ import org.spongepowered.asm.mixin.extensibility.IMixinInfo;
 
 // leaves out what works on the game's own sections, faces and creature batches where Sodium has its own
 public final class Mixins implements IMixinConfigPlugin {
-    private static final Set<String> LAND = Set.of("BakedQuadWriteMixin", "BlocksBesideFabricMixin", "BufferBuilderMixin", "ChunkArrivalMixin", "CompileOrderMixin", "CompiledSectionMeshMixin", "DoorCompileMixin", "EntityCullMixin",
-            "FaceShapesMixin", "FarLandMixin", "FluidMurkMixin", "FluidRendererMixin", "FluidShoreMixin", "IndexedDrawMixin", "LampSectionMixin", "LampTintMixin", "LandPipelineMixin", "LayerPipelineMixin",
-            "LevelRendererMixin", "LightCacheMixin", "MeshOrderMixin", "MeshedBlocksMixin", "ModelBlockRendererMixin", "ModelCubeMixin", "RegionStatesMixin",
-            "RenderSectionMarkMixin", "SectionBlocksMixin", "SectionCompilerMixin", "SectionDirtyMixin", "SectionDirtyStateMixin", "SectionFaceMixin", "SectionLookMixin", "SectionOrderMixin",
-            "SectionResultsMixin", "SectionSightMixin", "SectionWalkMixin", "SectionWalkNodesMixin", "SectionWalkStateMixin", "SkyUnseenMixin", "SortStateMixin", "SunMapMixin",
+    private static final Set<String> LAND = Set.of("BakedQuadWriteMixin", "BlocksBesideFabricMixin", "BufferBuilderMixin", "ChunkArrivalMixin", "CompileOrderMixin", "CompiledSectionMeshMixin",
+            "CoverBlockMixin", "CoverMixin", "DoorCompileMixin", "EntityCullMixin", "FaceShapesMixin", "FarLandMixin", "FluidMurkMixin", "FluidRendererMixin", "FluidShoreMixin", "IndexedDrawMixin",
+            "LampSectionMixin", "LampTintMixin", "LandAgainMixin", "LandAskedMixin", "LandLockMixin", "LandPipelineMixin", "LandStepMixin", "LayerPipelineMixin", "LevelRendererMixin",
+            "LightCacheMixin", "MeshOrderMixin", "MeshedBlocksMixin", "ModelBlockRendererMixin", "ModelCubeMixin", "PacksReadMixin", "PicturesLaidMixin", "RegionStatesMixin", "RegionTakenMixin",
+            "RenderSectionMarkMixin", "SectionBlocksMixin", "SectionCompilerMixin", "SectionDirtyMixin", "SectionDirtyStateMixin", "SectionFaceMixin", "SectionLetGoMixin", "SectionLookMixin",
+            "SectionOrderMixin", "SectionResultsMixin", "SectionRingMixin", "SectionSightMixin", "SectionWalkMixin", "SectionWalkNodesMixin", "SectionWalkPaceMixin", "SectionWalkStateMixin",
+            "SectionWalkStopsMixin", "SkyUnseenMixin", "SortStateMixin", "StagingWaitMixin", "SunMapMixin", "TaskHandMixin", "TaskInboxMixin",
             "TerrainClockMixin", "TerrainPipelineMixin", "TerrainSunMixin", "VisibleListMixin", "VisibleSectionsMixin");
 
     @Override

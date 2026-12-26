@@ -22,6 +22,9 @@ import honeydusk.light.LightVolume;
 import honeydusk.visuals.Decals;
 import honeydusk.budget.Timing;
 import honeydusk.budget.WorldScale;
+import honeydusk.burden.Ledger;
+import honeydusk.burden.Marks;
+import honeydusk.visuals.HeatPass;
 import honeydusk.visuals.PhotoPass;
 import honeydusk.visuals.PostShaders;
 
@@ -30,6 +33,7 @@ abstract class WorldEffectsMixin {
     @Inject(method = "render", at = @At("TAIL"))
     private void honeydusk$sprites(GraphicsResourceAllocator allocator, DeltaTracker delta, boolean outline, CameraRenderState camera, Matrix4fc modelView,
                                    GpuBufferSlice fog, Vector4f fogColor, boolean sky, CallbackInfo info) {
+        Ledger.effects();
         Decals.prepare();
         var target = Minecraft.getInstance().gameRenderer.mainRenderTarget();
         var transforms = RenderSystem.getModelViewStack();
@@ -45,7 +49,13 @@ abstract class WorldEffectsMixin {
         Timing.gauge(allocator);
         honeydusk$visuals(target, allocator);
         PhotoPass.run(target, allocator);
+        if (Marks.visible()) {
+            Ledger.own();
+            HeatPass.run(target, allocator);
+            Ledger.effects();
+        }
         WorldScale.finish(allocator);
+        Ledger.effectsDone();
     }
 
     @Unique

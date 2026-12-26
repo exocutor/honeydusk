@@ -16,14 +16,14 @@ import org.lwjgl.BufferUtils;
 import org.lwjgl.PointerBuffer;
 
 // the draws of the land for a card that binds every section by itself: all runs of one section go out in a single call
-public final class SectionRuns extends AbstractList<RenderPass.Draw<GpuBufferSlice[]>> {
+public class SectionRuns extends AbstractList<RenderPass.Draw<GpuBufferSlice[]>> {
     private static final int MOST = 64;
     // the runs joined into a call all begin at the first index
     private static final PointerBuffer FIRST = BufferUtils.createPointerBuffer(MOST);
     private static final IntBuffer COUNTS = BufferUtils.createIntBuffer(MOST), VERTICES = BufferUtils.createIntBuffer(MOST);
 
-    private final List<DrawGroups.Group> groups;
-    private final boolean backward;
+    final List<DrawGroups.Group> groups;
+    final boolean backward;
     private final int size;
 
     SectionRuns(List<DrawGroups.Group> groups, boolean backward) {
@@ -45,7 +45,7 @@ public final class SectionRuns extends AbstractList<RenderPass.Draw<GpuBufferSli
 
     @Override public List<RenderPass.Draw<GpuBufferSlice[]>> reversed() { return new SectionRuns(groups, !backward); }
 
-    private static <T> T at(List<T> list, int index, boolean backward) { return list.get(backward ? list.size() - 1 - index : index); }
+    static <T> T at(List<T> list, int index, boolean backward) { return list.get(backward ? list.size() - 1 - index : index); }
 
     @Override
     public RenderPass.Draw<GpuBufferSlice[]> get(int index) {

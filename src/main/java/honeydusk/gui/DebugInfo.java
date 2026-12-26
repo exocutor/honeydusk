@@ -54,7 +54,7 @@ public final class DebugInfo {
         if (FrameStats.sectionsInSight > 0) {
             lines.add("Terrain " + FrameStats.sectionsDrawn + " sections drawn of " + FrameStats.sectionsInSight + " in sight"
                     + on(FrameStats.terrainKept, ", list kept") + on(HoneyduskOptions.groundOcclusion(), ", caves culled")
-                    + on(HoneyduskOptions.landSight() && FrameStats.sectionsHidden > 0, ", " + FrameStats.sectionsHidden + " behind nearer land"));
+                    + on(HoneyduskOptions.landSight() && FrameStats.sectionsCovered + FrameStats.sectionsHidden > 0, ", " + (FrameStats.sectionsCovered + FrameStats.sectionsHidden) + " behind nearer land"));
         }
         String creatures = FrameStats.posesKept + FrameStats.posesMade > 0
                 ? "Creatures " + FrameStats.posesMade + " posed of " + (FrameStats.posesKept + FrameStats.posesMade) + ", " : "";

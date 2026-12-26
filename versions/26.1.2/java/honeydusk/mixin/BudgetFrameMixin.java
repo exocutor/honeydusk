@@ -11,10 +11,17 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(GameRenderer.class)
 abstract class BudgetFrameMixin {
     @Inject(method = "render", at = @At("HEAD"))
-    private void honeydusk$begin(CallbackInfo info) { Budget.begin(); }
+    private void honeydusk$begin(CallbackInfo info) {
+        Budget.begin();
+        WorldScale.settle();
+        WorldScale.plan();
+    }
 
     @Inject(method = "renderLevel", at = @At("HEAD"))
     private void honeydusk$world(CallbackInfo info) { WorldScale.begin(false); }
+
+    @Inject(method = "renderLevel", at = @At("RETURN"))
+    private void honeydusk$settle(CallbackInfo info) { WorldScale.settle(); }
 
     @Inject(method = "render", at = @At("TAIL"))
     private void honeydusk$end(CallbackInfo info) { Budget.end(); }

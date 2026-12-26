@@ -11,6 +11,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import honeydusk.light.LightVolume;
 import honeydusk.light.DynamicLights;
 import honeydusk.light.PostLights;
+import honeydusk.render.EarlyClasses;
 import honeydusk.render.EntityPace;
 import honeydusk.render.GroundOcclusion;
 import honeydusk.render.TerrainBatches;
@@ -19,6 +20,7 @@ import honeydusk.gui.ItemPlay;
 import honeydusk.Keys;
 import honeydusk.IrisPacks;
 import honeydusk.budget.WorldScale;
+import honeydusk.burden.Burden;
 import honeydusk.hud.Helpers;
 import honeydusk.photo.PhotoMode;
 import honeydusk.visuals.Ambience;
@@ -36,6 +38,7 @@ abstract class MinecraftMixin {
     @Inject(method = "tick", at = @At("TAIL"))
     private void honeydusk$tick(CallbackInfo info) {
         IrisPacks.look();
+        EarlyClasses.begin();
         if (level != honeydusk$level) {
             // what was remembered of a world goes with it
             honeydusk$level = level;
@@ -45,6 +48,7 @@ abstract class MinecraftMixin {
             TerrainBatches.forget();
             EntityPace.letGo();
             WorldScale.enter();
+            Burden.moved(level == null);
         }
         Keys.tick((Minecraft) (Object) this);
         PhotoMode.tick((Minecraft) (Object) this);

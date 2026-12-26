@@ -14,6 +14,9 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import honeydusk.budget.Timing;
 import honeydusk.budget.WorldScale;
+import honeydusk.burden.Ledger;
+import honeydusk.burden.Marks;
+import honeydusk.visuals.HeatPass;
 import honeydusk.visuals.PhotoPass;
 import honeydusk.visuals.PostShaders;
 
@@ -27,10 +30,17 @@ abstract class WorldPostMixin {
             + "Lnet/minecraft/client/renderer/state/level/CameraRenderState;Lnet/minecraft/client/renderer/state/level/PlayerRenderState;"
             + "Lnet/minecraft/client/renderer/state/OptionsRenderState;Z)V"))
     private void honeydusk$world(CallbackInfo info) {
+        Ledger.effects();
         Timing.gauge(resourcePool);
         honeydusk$visuals();
         PhotoPass.run(mainRenderTarget, resourcePool);
+        if (Marks.visible()) {
+            Ledger.own();
+            HeatPass.run(mainRenderTarget, resourcePool);
+            Ledger.effects();
+        }
         WorldScale.finish(resourcePool);
+        Ledger.effectsDone();
     }
 
     @Unique

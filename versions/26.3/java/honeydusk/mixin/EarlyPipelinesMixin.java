@@ -3,6 +3,7 @@ package honeydusk.mixin;
 import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import honeydusk.render.EarlyShaders;
 import honeydusk.render.FarLand;
+import honeydusk.render.Herds;
 import honeydusk.render.LandSight;
 import java.util.ArrayList;
 import java.util.List;
@@ -25,6 +26,7 @@ abstract class EarlyPipelinesMixin {
             all.add(FarLand.of(layer.pipeline(false)));
             all.add(FarLand.of(layer.pipeline(true)));
         }
+        all.addAll(Herds.early(RenderPipelines.requiredPipelines()));
         result.setReturnValue(all);
     }
 }

@@ -12,7 +12,7 @@ public final class SkinPixels {
     private SkinPixels() {}
 
     // null while the skin is not here, empty when it is not a skin's size
-    static int[] of(Identifier skin) {
+    public static int[] of(Identifier skin) {
         return Minecraft.getInstance().getTextureManager().getTexture(skin) instanceof DynamicTexture loaded && loaded.getPixels() != null
                 ? read(loaded.getPixels()) : null;
     }
