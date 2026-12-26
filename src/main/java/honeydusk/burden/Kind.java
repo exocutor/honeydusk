@@ -3,7 +3,6 @@ package honeydusk.burden;
 import honeydusk.Words;
 import java.util.HashMap;
 import java.util.Map;
-import net.minecraft.client.Minecraft;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
@@ -84,12 +83,7 @@ final class Kind {
         return new Kind(family, key, cell, new ItemStack(picture), () -> Words.say("honeydusk.burden.kind." + key));
     }
 
-    // many of them in English and Russian, one of them by the game's word in any other language
-    String words() {
-        String language = Minecraft.getInstance().getLanguageManager().getSelected();
-        String many = language.startsWith("en_") || language.startsWith("ru_") ? Words.find("honeydusk.burden.kind." + key) : null;
-        return many != null ? many : own.get();
-    }
+    String words() { return own.get(); }
 
     @Override public String toString() { return key; }
 }
