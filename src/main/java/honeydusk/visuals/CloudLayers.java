@@ -37,5 +37,5 @@ public final class CloudLayers {
         void honeydusk$map(Optional<?> map, ResourceManager resources, ProfilerFiller profiler);
     }
 
-    public static boolean on() { return HoneyduskOptions.cloudLayers(); }
+    public static boolean on() { return HoneyduskOptions.cloudLayers() && !DistantHorizonsFog.installed(); }
 }

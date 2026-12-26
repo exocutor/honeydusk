@@ -179,7 +179,7 @@ abstract class CloudRendererMixin implements CloudLayers.Layer {
     private void honeydusk$prepareStroke(int color, CloudStatus status, float height, int range, Vec3 camera, long ticks, float partialTick,
                                          CallbackInfo info) {
         honeydusk$strokeReady = false;
-        if (!Atmosphere.strokes() || SkySight.cloudless() || status != CloudStatus.FANCY || quadCount == 0) return;
+        if (honeydusk.visuals.DistantHorizonsFog.installed() || !Atmosphere.strokes() || SkySight.cloudless() || status != CloudStatus.FANCY || quadCount == 0) return;
         if (honeydusk$strokeInfo == null) {
             honeydusk$strokeInfo = RenderSystem.getDevice().createBuffer(() -> "Honeydusk cloud stroke", GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_COPY_DST, 48L);
         }

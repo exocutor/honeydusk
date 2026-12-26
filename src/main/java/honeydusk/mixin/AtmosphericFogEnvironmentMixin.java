@@ -27,6 +27,7 @@ abstract class AtmosphericFogEnvironmentMixin {
     @Inject(method = "setupFog", at = @At("RETURN"))
     private void honeydusk$reach(FogData fog, Camera camera, ClientLevel level, float renderDistance, DeltaTracker delta,
                                CallbackInfo info) {
+        if (honeydusk.visuals.DistantHorizonsFog.installed()) return;
         fog.environmentalStart = Atmosphere.hazeStart(renderDistance, fog.environmentalStart, fog.environmentalEnd);
         fog.environmentalEnd = Atmosphere.hazeEnd(renderDistance, fog.environmentalEnd);
     }

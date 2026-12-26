@@ -17,7 +17,7 @@ abstract class FogRendererMixin {
     @Inject(method = "setupFog", at = @At("RETURN"))
     private void honeydusk$reach(CallbackInfoReturnable<FogData> fog) {
         var made = fog.getReturnValue();
-        if (made != null) made.renderDistanceStart = Atmosphere.edgeStart(made.renderDistanceStart, made.renderDistanceEnd);
+        if (made != null && !honeydusk.visuals.DistantHorizonsFog.installed()) made.renderDistanceStart = Atmosphere.edgeStart(made.renderDistanceStart, made.renderDistanceEnd);
         FogReach.update(made);
     }
 
