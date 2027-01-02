@@ -27,6 +27,7 @@ public final class DynamicLights {
     // blocks from a source at which its light has faded out, for what is lit on the processor
     private static final float REACH = 7.5f;
     private static final int MAX_D2 = 56;
+    private static final int MAX_AXIS = (int) Math.sqrt(MAX_D2);
     private static final int TRACKED = 48;
     private static final double RANGE_SQ = 48.0 * 48.0;
     // seconds a light takes to come up and to go out
@@ -203,8 +204,9 @@ public final class DynamicLights {
         int light = stored;
         int x = pos.getX(), y = pos.getY(), z = pos.getZ();
         for (int at = 0; at < current.length; at += 4) {
-            int dx = x - current[at], dy = y - current[at + 1], dz = z - current[at + 2];
-            int distance = dx * dx + dy * dy + dz * dz;
+            long dx = (long) x - current[at], dy = (long) y - current[at + 1], dz = (long) z - current[at + 2];
+            if (Math.abs(dx) > MAX_AXIS || Math.abs(dy) > MAX_AXIS || Math.abs(dz) > MAX_AXIS) continue;
+            int distance = (int) (dx * dx + dy * dy + dz * dz);
             if (distance <= MAX_D2) {
                 int carried = FALLOFF[current[at + 3] & 15][distance];
                 if (carried > light) light = carried;
